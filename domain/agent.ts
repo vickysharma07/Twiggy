@@ -33,16 +33,28 @@ RULES
 - On a tool error, read it and fix or explain. Never work around a guardrail.`;
 }
 
+const slim = (ms: Msg[]): Msg[] => {
+  const li = lastUserIdx(ms);
+  return ms.map((m, i) => (m.role === "tool" && i < li && (m.content?.length ?? 0) > 1500 ? { ...m, content: m.content!.slice(0, 1500) + "…[trimmed]" } : m));
+};
+
 async function* streamLLM(messages: Msg[], tools: unknown[]) {
   const base = process.env.LLM_BASE_URL ?? "https://api.groq.com/openai/v1";
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${process.env.LLM_API_KEY}` },
-    body: JSON.stringify({
-      model: process.env.LLM_MODEL ?? "llama-3.3-70b-versatile", messages, tools, tool_choice: "auto",
-      stream: true, stream_options: { include_usage: true }, temperature: 0.2,
-    }),
+  const body = JSON.stringify({
+    model: process.env.LLM_MODEL ?? "openai/gpt-oss-120b", messages, tools, tool_choice: "auto",
+    stream: true, stream_options: { include_usage: true }, temperature: 0.2,
   });
+  let res!: Response;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`${base}/chat/completions`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.LLM_API_KEY}` }, body,
+    });
+    if (res.status !== 429) break;
+    const t = await res.text();
+    if (attempt >= 3) throw new Error(`LLM 429 (rate limit): ${t.slice(0, 160)}`);
+    const m = /try again in ([\d.]+)(ms|s)/i.exec(t);
+    await new Promise((r) => setTimeout(r, Math.min((m ? Number(m[1]) * (m[2] === "ms" ? 1 : 1000) : 2000) + 400, 8000)));
+  }
   if (!res.ok || !res.body) throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", content = "", usage: any;
@@ -103,14 +115,14 @@ export async function* runAgent(user: svc.User, history: Msg[]): AsyncGenerator<
     const { tools } = await client.listTools();
     const oaTools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
     const sys: Msg = { role: "system", content: systemPrompt(user, await svc.usualOrders(user)) };
-    const msgs: Msg[] = history.slice(-40);
+    const msgs: Msg[] = history.slice(-24);
     while (msgs.length && msgs[0].role !== "user") msgs.shift();
     const added: Msg[] = [];
     let pt = 0, ct2 = 0, steps = 0, previewed = false;
 
     for (; steps < MAX_STEPS; steps++) {
       let end: any;
-      for await (const ev of streamLLM([sys, ...msgs], oaTools)) { if (ev.type === "text") yield ev; else end = ev; }
+      for await (const ev of streamLLM([sys, ...slim(msgs)], oaTools)) { if (ev.type === "text") yield ev; else end = ev; }
       pt += end.usage?.prompt_tokens ?? 0; ct2 += end.usage?.completion_tokens ?? 0;
       const calls = (end.calls as { id: string; name: string; args: string }[]).filter((c) => c.name);
       const am: Msg = { role: "assistant", content: end.content || null };
@@ -135,7 +147,7 @@ export async function* runAgent(user: svc.User, history: Msg[]): AsyncGenerator<
             } catch (e: any) { ok = false; text = JSON.stringify({ error: { code: "TOOL_FAILED", message: String(e?.message ?? e) } }); }
           }
         }
-        const tm: Msg = { role: "tool", tool_call_id: tc.id, content: text.slice(0, 8000) };
+        const tm: Msg = { role: "tool", tool_call_id: tc.id, content: text.slice(0, 4000) };
         msgs.push(tm); added.push(tm);
         const result = safeJson(text);
         yield { type: "tool_result", id: tc.id, name, ok, result };

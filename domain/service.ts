@@ -30,6 +30,10 @@ export interface SearchFilters {
 export async function searchRestaurants(user: User, f: SearchFilters = {}) {
   const city = f.city ?? user.city;
   let rs = await db.select().from(t.restaurants).where(city ? ilike(t.restaurants.city, city) : undefined);
+  if (!rs.length && city) {
+    const all = await db.selectDistinct({ city: t.restaurants.city }).from(t.restaurants);
+    throw new DomainError("UNKNOWN_CITY", `No restaurants in "${city}". Available cities: ${all.map((x) => x.city).join(", ")}. Ask the user which city, or tell them to update their profile city.`);
+  }
   const c = { lat: avg(rs.map((r) => r.lat)), lng: avg(rs.map((r) => r.lng)) };
   if (!f.includeClosed) rs = rs.filter((r) => r.isOpen);
   if (f.cuisine) rs = rs.filter((r) => r.cuisines.some((x) => x.toLowerCase().includes(f.cuisine!.toLowerCase())));
@@ -55,10 +59,10 @@ export async function searchRestaurants(user: User, f: SearchFilters = {}) {
     out.push({
       id: r.id, name: r.name, cuisines: r.cuisines, rating: r.rating, isOpen: r.isOpen,
       etaMin: eta, distanceKm: Math.round(dist * 10) / 10, description: sanitizeText(r.description),
-      dishes: m.sort((a, b) => b.rating - a.rating).slice(0, 5).map(pubDish),
+      dishes: m.sort((a, b) => b.rating - a.rating).slice(0, 3).map(pubDish),
     });
   }
-  return out.sort((a, b) => b.rating - a.rating).slice(0, f.limit ?? 10);
+  return out.sort((a, b) => b.rating - a.rating).slice(0, f.limit ?? 5);
 }
 const pubDish = (d: Dish) => ({
   id: d.id, name: d.name, price: d.price, diet: d.diet, spice: d.spice, jain: d.jain,
