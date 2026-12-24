@@ -18,6 +18,9 @@ BASE_URL=http://localhost:3000 npm run eval        # evals -> evals/results.md
 ```
 Deploy: push to GitHub, import in Vercel, set the env vars from `.env.example`, run `db:push` + `seed` against the same Neon DB.
 
+## App tour
+Browse restaurants (cuisine, pure-veg, rating, ETA filters, search) -> menu with veg/non-veg markers and per-dish "not for you" reasons -> cart -> review (server preview) -> confirm -> live order tracking. **Ask Genie** (floating button) does the same by chat over the same MCP tools.
+
 ## Test logins / tokens
 Web: sign up with any email + 8+ char password. Automated tests:
 ```bash

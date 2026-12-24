@@ -1,219 +1,169 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Auth from "@/components/Auth";
+import Genie from "@/components/Genie";
+import RestaurantView from "@/components/RestaurantView";
+import CartDrawer from "@/components/CartDrawer";
+import Orders from "@/components/Orders";
+import { ProfileFields, type PF } from "@/components/ProfileFields";
+import { CUISINES, STAGE_LABEL, TERMINAL, bgFor, emojiFor, makeCall } from "@/lib/client";
 
-type Item = { k: "user" | "bot" | "tool" | "status" | "err"; text?: string; name?: string; args?: any; ok?: boolean };
-const TERMINAL = ["DELIVERED", "CANCELLED"];
-
-async function readSSE(res: Response, cb: (e: any) => void) {
-  const r = res.body!.getReader(), d = new TextDecoder();
-  let b = "";
-  for (;;) {
-    const { done, value } = await r.read();
-    if (done) break;
-    b += d.decode(value, { stream: true });
-    let i: number;
-    while ((i = b.indexOf("\n\n")) >= 0) {
-      const line = b.slice(0, i).split("\n").find((l) => l.startsWith("data:"));
-      b = b.slice(i + 2);
-      if (line) cb(JSON.parse(line.slice(5)));
-    }
-  }
-}
-
-const box: CSSProperties = { border: "1px solid #ddd", borderRadius: 8, padding: 12, background: "#fff" };
-const inp: CSSProperties = { padding: 8, border: "1px solid #ccc", borderRadius: 6, width: "100%", boxSizing: "border-box" };
-
-function ProfileFields({ f, set }: { f: any; set: (f: any) => void }) {
-  const u = (k: string) => (e: any) => set({ ...f, [k]: e.target.value });
-  return (
-    <div style={{ display: "grid", gap: 6 }}>
-      <input style={inp} placeholder="Name" value={f.name} onChange={u("name")} />
-      <input style={inp} placeholder="Address" value={f.address} onChange={u("address")} />
-      <input style={inp} placeholder="City (e.g. Bengaluru)" value={f.city} onChange={u("city")} />
-      <select style={inp} value={f.diet} onChange={u("diet")}>
-        <option value="veg">Vegetarian</option><option value="eggetarian">Eggetarian</option>
-        <option value="jain">Jain</option><option value="nonveg">Non-veg</option>
-      </select>
-      <input style={inp} placeholder="Allergens, comma separated" value={f.allergens} onChange={u("allergens")} />
-      <input style={inp} type="number" placeholder="Default budget ₹" value={f.budget} onChange={u("budget")} />
-    </div>
-  );
-}
-const toProfile = (f: any) => ({
-  name: f.name, address: f.address, city: f.city, diet: f.diet, budget: Number(f.budget) || 500,
-  allergens: String(f.allergens).split(",").map((s) => s.trim()).filter(Boolean),
-});
-
-export default function Home() {
+export default function App() {
+  const [ready, setReady] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<any>(null);
-  const [mode, setMode] = useState<"login" | "signup">("login");
-  const [auth, setAuth] = useState({ email: "", password: "" });
-  const [pf, setPf] = useState<any>({ name: "", address: "", city: "", diet: "veg", allergens: "", budget: 500 });
-  const [msg, setMsg] = useState("");
-  const [items, setItems] = useState<Item[]>([]);
   const [cart, setCart] = useState<any>(null);
-  const [order, setOrder] = useState<any>(null);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
-  const hist = useRef<any[]>([]);
-  const curBot = useRef(false);
-  const lastStatus = useRef("");
-  const endRef = useRef<HTMLDivElement>(null);
-  const hdr = (t = token) => ({ authorization: `Bearer ${t}`, "content-type": "application/json" });
+  const [orders, setOrders] = useState<any[]>([]);
+  const [view, setView] = useState<"home" | "orders">("home");
+  const [rests, setRests] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [rErr, setRErr] = useState("");
+  const [q, setQ] = useState("");
+  const [cuisine, setCuisine] = useState("");
+  const [veg, setVeg] = useState(false);
+  const [top, setTop] = useState(false);
+  const [fast, setFast] = useState(false);
+  const [openOnly, setOpenOnly] = useState(false);
+  const [sel, setSel] = useState<any>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [genieOpen, setGenieOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [pf, setPf] = useState<PF | null>(null);
+  const [toast, setToast] = useState("");
 
-  useEffect(() => { const t = localStorage.getItem("tw_token"); if (t) boot(t); }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [items]);
+  const call = useMemo(() => (token ? makeCall(token) : null), [token]);
+  const flash = (m: string) => { setToast(m); setTimeout(() => setToast(""), 3000); };
 
+  useEffect(() => { const t = localStorage.getItem("tw_token"); if (t) boot(t); else setReady(true); }, []);
   async function boot(t: string) {
-    const r = await fetch("/api/auth/me", { headers: hdr(t) });
-    if (!r.ok) { localStorage.removeItem("tw_token"); return; }
-    const u = await r.json();
-    setToken(t); setUser(u);
-    setPf({ name: u.name, address: u.address, city: u.city, diet: u.diet, allergens: u.allergens.join(", "), budget: u.budget });
-    fetch("/api/cart", { headers: hdr(t) }).then((x) => x.json()).then(setCart);
+    try {
+      const c = makeCall(t);
+      const u = await c("/api/auth/me");
+      setToken(t); setUser(u);
+      const [ct, os] = await Promise.all([c("/api/cart"), c("/api/orders")]);
+      setCart(ct); setOrders(os.orders);
+    } catch { localStorage.removeItem("tw_token"); setToken(null); }
+    setReady(true);
   }
-  async function submitAuth() {
-    setMsg("");
-    const body = mode === "signup" ? { ...auth, ...toProfile(pf) } : auth;
-    const r = await fetch(`/api/auth/${mode}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json();
-    if (!r.ok) return setMsg(j.error?.message ?? "Failed");
-    localStorage.setItem("tw_token", j.token);
-    boot(j.token);
-  }
-  async function saveProfile() {
-    const r = await fetch("/api/auth/me", { method: "PATCH", headers: hdr(), body: JSON.stringify(toProfile(pf)) });
-    const j = await r.json();
-    if (r.ok) { setUser(j); setShowProfile(false); } else setMsg(j.error?.message ?? "Failed");
-  }
-  function logout() { localStorage.removeItem("tw_token"); setToken(null); setUser(null); setItems([]); setCart(null); setOrder(null); hist.current = []; }
+  const refreshOrders = () => call?.("/api/orders").then((j) => setOrders(j.orders)).catch(() => {});
 
-  async function track(id: string) {
-    for (let n = 0; n < 12; n++) {
-      const res = await fetch(`/api/orders/${id}/stream`, { headers: hdr() });
-      if (!res.ok || !res.body) return;
-      let term = false;
-      await readSSE(res, (o) => {
-        if (o.error) return;
-        setOrder(o);
-        if (o.status !== lastStatus.current) {
-          lastStatus.current = o.status;
-          setItems((i) => [...i, { k: "status", text: `Order ${o.status.replace(/_/g, " ").toLowerCase()}${o.remainingMin ? ` · ~${o.remainingMin} min left` : ""}` }]);
-        }
-        if (TERMINAL.includes(o.status)) term = true;
-      });
-      if (term) return;
+  useEffect(() => {
+    if (!call || !user) return;
+    const h = setTimeout(async () => {
+      setLoading(true); setRErr("");
+      try {
+        const p = new URLSearchParams({ limit: "100", includeClosed: openOnly ? "false" : "true" });
+        if (q.trim()) p.set("q", q.trim());
+        if (cuisine) p.set("cuisine", cuisine);
+        if (veg) p.set("veg", "true");
+        if (top) p.set("minRating", "4");
+        if (fast) p.set("maxEta", "30");
+        setRests((await call("/api/restaurants?" + p)).restaurants);
+      } catch (e: any) { setRests([]); setRErr(e.message); }
+      setLoading(false);
+    }, 250);
+    return () => clearTimeout(h);
+  }, [call, user, q, cuisine, veg, top, fast, openOnly]);
+
+  const active = orders.filter((o) => !TERMINAL.includes(o.status));
+  useEffect(() => {
+    if (!call || !active.length) return;
+    const h = setInterval(refreshOrders, 3000);
+    return () => clearInterval(h);
+  }, [call, active.length]);
+
+  async function setQty(dishId: string, quantity: number, clear = false): Promise<void> {
+    if (!call) return;
+    try { setCart(await call("/api/cart", "POST", { dishId, quantity: Math.max(0, quantity), mode: "set", clearExisting: clear })); }
+    catch (e: any) {
+      if (e.code === "DIFFERENT_RESTAURANT" && !clear && window.confirm("Your cart has items from another restaurant. Clear it and add this dish?")) return setQty(dishId, quantity, true);
+      flash(e.message);
     }
   }
-
-  function onEvent(e: any) {
-    if (e.type === "text") {
-      setItems((i) => {
-        if (curBot.current && i[i.length - 1]?.k === "bot") return [...i.slice(0, -1), { k: "bot", text: (i[i.length - 1].text ?? "") + e.delta }];
-        curBot.current = true;
-        return [...i, { k: "bot", text: e.delta }];
-      });
-    } else if (e.type === "tool_call") {
-      curBot.current = false;
-      setItems((i) => [...i, { k: "tool", name: e.name, args: e.args }]);
-    } else if (e.type === "tool_result") {
-      setItems((i) => {
-        const idx = [...i].reverse().findIndex((x) => x.k === "tool" && x.name === e.name && x.ok === undefined);
-        if (idx < 0) return i;
-        const at = i.length - 1 - idx, c = [...i];
-        c[at] = { ...c[at], ok: e.ok, text: e.ok ? "" : e.result?.error?.message ?? "error" };
-        return c;
-      });
-    } else if (e.type === "cart") setCart(e.cart);
-    else if (e.type === "order") { lastStatus.current = ""; track(e.orderId); }
-    else if (e.type === "done") hist.current = [...hist.current, ...e.messages];
-    else if (e.type === "error") setItems((i) => [...i, { k: "err", text: e.message }]);
+  const clearCart = async () => { if (call) setCart(await call("/api/cart", "DELETE")); };
+  const cancel = async (id: string) => { try { await call!(`/api/orders/${id}`, "DELETE"); flash("Order cancelled"); refreshOrders(); } catch (e: any) { flash(e.message); } };
+  const logout = () => { localStorage.removeItem("tw_token"); setToken(null); setUser(null); setCart(null); setOrders([]); setProfileOpen(false); };
+  async function saveProfile() {
+    try { setUser(await call!("/api/auth/me", "PATCH", pf)); setProfileOpen(false); flash("Profile updated"); } catch (e: any) { flash(e.message); }
   }
 
-  async function send(text: string) {
-    if (!text.trim() || busy) return;
-    setInput(""); setBusy(true); curBot.current = false;
-    setItems((i) => [...i, { k: "user", text }]);
-    const messages = [...hist.current, { role: "user", content: text }];
-    hist.current = messages;
-    try {
-      const res = await fetch("/api/chat", { method: "POST", headers: hdr(), body: JSON.stringify({ messages }) });
-      if (!res.ok) { const j = await res.json(); setItems((i) => [...i, { k: "err", text: j.error?.message ?? "Request failed" }]); }
-      else await readSSE(res, onEvent);
-    } catch (e: any) { setItems((i) => [...i, { k: "err", text: String(e?.message ?? e) }]); }
-    setBusy(false);
-  }
-
-  if (!token)
-    return (
-      <main style={{ maxWidth: 380, margin: "40px auto", padding: 16 }}>
-        <h1>Twiggy Genie</h1>
-        <div style={{ ...box, display: "grid", gap: 8 }}>
-          <input style={inp} placeholder="Email" value={auth.email} onChange={(e) => setAuth({ ...auth, email: e.target.value })} />
-          <input style={inp} type="password" placeholder="Password (8+ chars)" value={auth.password} onChange={(e) => setAuth({ ...auth, password: e.target.value })} />
-          {mode === "signup" && <ProfileFields f={pf} set={setPf} />}
-          <button onClick={submitAuth} style={{ ...inp, background: "#fc8019", color: "#fff", border: 0, cursor: "pointer" }}>{mode === "signup" ? "Sign up" : "Log in"}</button>
-          <a href="#" onClick={(e) => { e.preventDefault(); setMode(mode === "login" ? "signup" : "login"); }}>{mode === "login" ? "New here? Sign up" : "Have an account? Log in"}</a>
-          {msg && <div style={{ color: "crimson" }}>{msg}</div>}
-        </div>
-      </main>
-    );
+  if (!ready) return null;
+  if (!token || !user || !call) return <Auth onAuthed={boot} />;
+  const count = cart?.lines?.reduce((s: number, l: any) => s + l.qty, 0) ?? 0;
+  const ao = active[0];
 
   return (
-    <main style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 320px", gap: 12, padding: 12, height: "100vh", boxSizing: "border-box", background: "#f6f6f6" }}>
-      <section style={{ ...box, display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <header style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-          <b>Genie · {user?.diet} · ₹{user?.budget}{user?.allergens?.length ? ` · avoids ${user.allergens.join(", ")}` : ""}</b>
-          <span><a href="#" onClick={(e) => { e.preventDefault(); setShowProfile(!showProfile); }}>Profile</a> · <a href="#" onClick={(e) => { e.preventDefault(); logout(); }}>Log out</a></span>
-        </header>
-        {showProfile && (<div style={{ ...box, marginBottom: 8 }}><ProfileFields f={pf} set={setPf} /><button onClick={saveProfile} style={{ marginTop: 6 }}>Save</button>{msg}</div>)}
-        <div style={{ flex: 1, overflowY: "auto", display: "grid", gap: 6, alignContent: "start" }}>
-          {items.length === 0 && <i style={{ color: "#888" }}>Try: “order something spicy under ₹300 that arrives in 30 minutes”</i>}
-          {items.map((m, i) =>
-            m.k === "tool" ? (
-              <details key={i} style={{ fontSize: 12, color: m.ok === false ? "crimson" : "#555", background: "#fafafa", padding: "2px 6px", borderRadius: 4 }}>
-                <summary>{m.ok === undefined ? "⏳" : m.ok ? "✓" : "✗"} {m.name}{m.text ? ` — ${m.text}` : ""}</summary>
-                <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{JSON.stringify(m.args)}</pre>
-              </details>
-            ) : (
-              <div key={i} style={{
-                justifySelf: m.k === "user" ? "end" : "start", maxWidth: "85%", whiteSpace: "pre-wrap", padding: "6px 10px", borderRadius: 10,
-                background: m.k === "user" ? "#fc8019" : m.k === "err" ? "#fde" : m.k === "status" ? "#e8f5e9" : "#eee", color: m.k === "user" ? "#fff" : "#000",
-              }}>{m.text}</div>
-            ),
-          )}
-          <div ref={endRef} />
+    <>
+      <header className="hdr">
+        <div className="hdr-in">
+          <div className="logo" onClick={() => setView("home")}>🍴 twiggy</div>
+          <div className="loc">📍 {user.city || "Pick a city"}</div>
+          <input className="search" placeholder="Search for restaurants or dishes" value={q} onChange={(e) => { setQ(e.target.value); setView("home"); }} />
+          <button className="hbtn" onClick={() => setView("orders")}>Orders{active.length ? ` (${active.length})` : ""}</button>
+          <button className="hbtn" onClick={() => { setCartOpen(true); setGenieOpen(false); }}>🛒 Cart{count > 0 && <span className="badge">{count}</span>}</button>
+          <button className="hbtn" onClick={() => { setPf({ name: user.name, address: user.address, city: user.city, diet: user.diet, allergens: user.allergens, budget: user.budget }); setProfileOpen(true); }}>👤</button>
         </div>
-        <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-          {cart && !cart.empty && <button disabled={busy} onClick={() => send("yes")}>Yes, place it</button>}
-          <input style={inp} value={input} disabled={busy} placeholder="Ask Genie…" onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send(input)} />
-          <button disabled={busy} onClick={() => send(input)}>Send</button>
-        </div>
-      </section>
-      <aside style={{ display: "grid", gap: 12, alignContent: "start" }}>
-        <div style={box}>
-          <b>Cart</b>
-          {!cart || cart.empty ? <div style={{ color: "#888" }}>Empty</div> : (
-            <>
-              <div>{cart.restaurant?.name}</div>
-              {cart.lines.map((l: any) => <div key={l.dishId} style={{ display: "flex", justifyContent: "space-between" }}><span>{l.qty}× {l.name}</span><span>₹{l.price * l.qty}</span></div>)}
-              <hr /><div style={{ display: "flex", justifyContent: "space-between" }}><b>Total</b><b>₹{cart.total}</b></div>
-              <div style={{ fontSize: 12 }}>ETA ~{cart.etaMin} min{cart.overBudget ? " · over budget" : ""}</div>
-              {cart.warnings.map((w: string) => <div key={w} style={{ color: "crimson", fontSize: 12 }}>{w}</div>)}
-            </>
-          )}
-        </div>
-        {order && (
-          <div style={box}>
-            <b>Order tracking</b>
-            <div>{order.restaurantName}</div>
-            <div style={{ fontWeight: 600 }}>{order.status.replace(/_/g, " ")}</div>
-            <div style={{ fontSize: 12 }}>₹{order.total} · {order.remainingMin ? `~${order.remainingMin} min left` : "done"}</div>
+      </header>
+
+      {view === "orders" ? <Orders orders={orders} onCancel={cancel} onBack={() => setView("home")} /> : (
+        <div className="wrap">
+          <div className="hero">
+            <h1>Hungry{user.name ? `, ${user.name.split(" ")[0]}` : ""}?</h1>
+            <p>Restaurants delivering to {user.city}, filtered to what you can eat.</p>
+            <span className="tag">🥗 {user.diet}</span>
+            {user.allergens.map((a: string) => <span className="tag" key={a}>🚫 {a}</span>)}
+            <span className="tag">💰 budget ₹{user.budget}</span>
           </div>
-        )}
-      </aside>
-    </main>
+          <div className="chips">
+            <button className={"chip" + (!cuisine ? " on" : "")} onClick={() => setCuisine("")}>All</button>
+            {CUISINES.map((c) => <button key={c} className={"chip" + (cuisine === c ? " on" : "")} onClick={() => setCuisine(cuisine === c ? "" : c)}>{emojiFor(c)} {c}</button>)}
+            <span style={{ width: 12 }} />
+            <button className={"chip" + (veg ? " on" : "")} onClick={() => setVeg(!veg)}>🟢 Pure veg</button>
+            <button className={"chip" + (top ? " on" : "")} onClick={() => setTop(!top)}>★ 4.0+</button>
+            <button className={"chip" + (fast ? " on" : "")} onClick={() => setFast(!fast)}>⚡ Under 30 min</button>
+            <button className={"chip" + (openOnly ? " on" : "")} onClick={() => setOpenOnly(!openOnly)}>Open now</button>
+          </div>
+          {rErr && <div className="err">{rErr}</div>}
+          {loading && !rests.length && <div className="dsub">Finding restaurants…</div>}
+          {!loading && !rErr && !rests.length && <div className="ocard dsub">No restaurants match. Try removing a filter.</div>}
+          <div className="rgrid">
+            {rests.map((r) => (
+              <div className="rcard" key={r.id} onClick={() => { setSel(r); setCartOpen(false); setGenieOpen(false); }}>
+                <div className="rbanner" style={{ background: bgFor(r.cuisines[0]) }}>{emojiFor(r.cuisines[0])}</div>
+                <div className="rbody">
+                  <div className="rname">{r.name}</div>
+                  <div className="rmeta"><span className="rate">★ {r.rating}</span><span>🕒 {r.etaMin} min</span><span>{r.distanceKm} km</span></div>
+                  <div className="rmeta">{r.cuisines.join(", ")}</div>
+                  <div className="rdish">{r.dishes.map((d: any) => d.name).join(" · ")}</div>
+                </div>
+                {!r.isOpen && <div className="closed">Closed</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sel && <RestaurantView pre={sel} call={call} cart={cart} setQty={setQty} onClose={() => setSel(null)} />}
+      <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} setQty={setQty} call={call} user={user} onClear={clearCart}
+        onPlaced={() => { setCartOpen(false); setSel(null); clearCart(); refreshOrders(); setView("orders"); flash("Order placed! 🎉"); }} />
+      <Genie token={token} open={genieOpen} onClose={() => setGenieOpen(false)} onCart={setCart} onOrder={() => { refreshOrders(); flash("Order placed via Genie 🎉"); }} />
+      {!genieOpen && <button className="fab" onClick={() => { setGenieOpen(true); setCartOpen(false); setSel(null); }}>✨ Ask Genie</button>}
+      {ao && view !== "orders" && <div className="banner" onClick={() => setView("orders")}>🛵 {ao.restaurantName} · {STAGE_LABEL[ao.status]}{ao.remainingMin ? ` · ~${ao.remainingMin} min` : ""}</div>}
+      {toast && <div className="toast">{toast}</div>}
+      {profileOpen && pf && (
+        <>
+          <div className="overlay" onClick={() => setProfileOpen(false)} />
+          <div className="modal">
+            <h3 style={{ marginTop: 0 }}>Your profile</h3>
+            <div className="form" style={{ width: "100%" }}>
+              <div className="dsub">{user.email}</div>
+              <ProfileFields f={pf} set={setPf} />
+              <button className="btn primary full" onClick={saveProfile}>Save</button>
+              <button className="btn full" onClick={logout}>Log out</button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
   );
 }

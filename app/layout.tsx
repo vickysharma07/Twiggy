@@ -1,4 +1,5 @@
-export const metadata = { title: "Twiggy Genie" };
+import "./globals.css";
+export const metadata = { title: "Twiggy — food delivery" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (<html lang="en"><body style={{ fontFamily: "system-ui", margin: 0 }}>{children}</body></html>);
+  return (<html lang="en"><body>{children}</body></html>);
 }
