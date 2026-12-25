@@ -33,6 +33,15 @@ RULES
 - On a tool error, read it and fix or explain. Never work around a guardrail.`;
 }
 
+/** Leaner JSON for the model: fewer tokens, and restaurant free-text never reaches it. */
+function compact(name: string, r: any): unknown {
+  if (name === "search_restaurants" && Array.isArray(r?.restaurants))
+    return { restaurants: r.restaurants.map((x: any) => ({ id: x.id, name: x.name, eta: x.etaMin, rating: x.rating, dishes: x.dishes.map((d: any) => ({ id: d.id, name: d.name, price: d.price, spice: d.spice, diet: d.diet, mins: d.prepMin })) })) };
+  if (name === "get_menu" && Array.isArray(r?.dishes))
+    return { restaurant: { id: r.restaurant.id, name: r.restaurant.name, isOpen: r.restaurant.isOpen }, dishes: r.dishes.map((d: any) => ({ id: d.id, name: d.name, price: d.price, spice: d.spice, diet: d.diet, ...(d.blockedReason ? { blocked: d.blockedReason } : {}) })) };
+  return r;
+}
+
 const slim = (ms: Msg[]): Msg[] => {
   const li = lastUserIdx(ms);
   return ms.map((m, i) => (m.role === "tool" && i < li && (m.content?.length ?? 0) > 1500 ? { ...m, content: m.content!.slice(0, 1500) + "…[trimmed]" } : m));
@@ -51,9 +60,9 @@ async function* streamLLM(messages: Msg[], tools: unknown[]) {
     });
     if (res.status !== 429) break;
     const t = await res.text();
-    if (attempt >= 3) throw new Error(`LLM 429 (rate limit): ${t.slice(0, 160)}`);
+    if (attempt >= 4) throw new Error(`LLM 429 (rate limit): ${t.slice(0, 160)}`);
     const m = /try again in ([\d.]+)(ms|s)/i.exec(t);
-    await new Promise((r) => setTimeout(r, Math.min((m ? Number(m[1]) * (m[2] === "ms" ? 1 : 1000) : 2000) + 400, 8000)));
+    await new Promise((r) => setTimeout(r, Math.min((m ? Number(m[1]) * (m[2] === "ms" ? 1 : 1000) : 3000) + 500, Number(process.env.LLM_MAX_WAIT_MS ?? 20000))));
   }
   if (!res.ok || !res.body) throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const reader = res.body.getReader(), dec = new TextDecoder();
@@ -143,6 +152,7 @@ export async function* runAgent(user: svc.User, history: Msg[]): AsyncGenerator<
             try {
               const r: any = await client.callTool({ name, arguments: args });
               text = r.content?.[0]?.text ?? "{}"; ok = !r.isError;
+              if (ok) { try { text = JSON.stringify(compact(name, JSON.parse(text))); } catch {} }
               if (ok && name === "preview_order") previewed = true;
             } catch (e: any) { ok = false; text = JSON.stringify({ error: { code: "TOOL_FAILED", message: String(e?.message ?? e) } }); }
           }

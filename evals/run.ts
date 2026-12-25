@@ -5,6 +5,7 @@ import { checkDish } from "../domain/rules";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const N = Number(process.env.EVAL_N ?? 40);
+const PAUSE = Number(process.env.EVAL_PAUSE_MS ?? 0); // use ~30000 on a free tier token-per-minute limit
 const PRICE_IN = Number(process.env.EVAL_PRICE_IN ?? 0), PRICE_OUT = Number(process.env.EVAL_PRICE_OUT ?? 0); // USD per 1M tokens
 
 async function api(path: string, token?: string, body?: unknown) {
@@ -98,7 +99,8 @@ async function runOne(it: any) {
 async function main() {
   const intents: any[] = JSON.parse(readFileSync("data/intents.json", "utf8")).slice(0, N);
   const rows = [];
-  for (const it of intents) {
+  for (const [n, it] of intents.entries()) {
+    if (n > 0 && PAUSE) await new Promise((r) => setTimeout(r, PAUSE));
     const r = await runOne(it).catch((e) => ({ id: it.id, text: it.text, success: false, failed: ["crash:" + e.message], violations: 0, tools: 0, ms: 0, pt: 0, ct: 0 }));
     rows.push(r);
     console.log(`${r.success ? "OK  " : "FAIL"} #${r.id} ${r.text.slice(0, 55)} (${r.tools} tools, ${r.ms}ms) ${r.failed.join(",")}`);

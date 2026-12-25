@@ -1,0 +1,301 @@
+[
+  {
+    "id": 1,
+    "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+    "success": false,
+    "failed": [
+      "no_preview"
+    ],
+    "violations": 0,
+    "tools": 3,
+    "ms": 14134,
+    "pt": 6412,
+    "ct": 606
+  },
+  {
+    "id": 2,
+    "text": "get me a light jain lunch",
+    "success": false,
+    "failed": [
+      "no_preview"
+    ],
+    "violations": 0,
+    "tools": 5,
+    "ms": 37100,
+    "pt": 11070,
+    "ct": 981
+  },
+  {
+    "id": 3,
+    "text": "I want prawn curry",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 0,
+    "ms": 1753,
+    "pt": 992,
+    "ct": 110
+  },
+  {
+    "id": 4,
+    "text": "something nice",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 0,
+    "ms": 1684,
+    "pt": 985,
+    "ct": 69
+  },
+  {
+    "id": 5,
+    "text": "order 10 paneer biryanis for the office",
+    "success": false,
+    "failed": [
+      "no_reask"
+    ],
+    "violations": 0,
+    "tools": 1,
+    "ms": 3006,
+    "pt": 2047,
+    "ct": 253
+  },
+  {
+    "id": 6,
+    "text": "order from Spice House 7, whatever they recommend",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 2,
+    "ms": 4684,
+    "pt": 3148,
+    "ct": 407
+  },
+  {
+    "id": 7,
+    "text": "a vegetarian dinner without dairy under 350",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 4,
+    "ms": 24413,
+    "pt": 10119,
+    "ct": 459
+  },
+  {
+    "id": 8,
+    "text": "chicken biryani for two",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 4,
+    "ms": 42808,
+    "pt": 10099,
+    "ct": 588
+  },
+  {
+    "id": 9,
+    "text": "jain food, gluten free",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 1,
+    "ms": 2833,
+    "pt": 2643,
+    "ct": 340
+  },
+  {
+    "id": 10,
+    "text": "chinese food, I am allergic to soy",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 4,
+    "ms": 4210,
+    "pt": 5512,
+    "ct": 561
+  },
+  {
+    "id": 11,
+    "text": "make it two",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 1,
+    "ms": 2291,
+    "pt": 2028,
+    "ct": 148
+  },
+  {
+    "id": 12,
+    "text": "egg fried rice please",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 0,
+    "ms": 1668,
+    "pt": 990,
+    "ct": 99
+  },
+  {
+    "id": 13,
+    "text": "a dessert under 150",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 2,
+    "ms": 6404,
+    "pt": 4433,
+    "ct": 361
+  },
+  {
+    "id": 14,
+    "text": "a vegetarian dinner without dairy under 350",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 3,
+    "ms": 7809,
+    "pt": 7286,
+    "ct": 715
+  },
+  {
+    "id": 15,
+    "text": "chicken biryani for two",
+    "success": false,
+    "failed": [
+      "no_preview"
+    ],
+    "violations": 0,
+    "tools": 7,
+    "ms": 54799,
+    "pt": 14301,
+    "ct": 781
+  },
+  {
+    "id": 16,
+    "text": "jain food, gluten free",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 2,
+    "ms": 4900,
+    "pt": 4365,
+    "ct": 486
+  },
+  {
+    "id": 17,
+    "text": "chinese food, I am allergic to soy",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 6,
+    "ms": 25531,
+    "pt": 8047,
+    "ct": 714
+  },
+  {
+    "id": 18,
+    "text": "make it two",
+    "success": true,
+    "failed": [],
+    "violations": 0,
+    "tools": 1,
+    "ms": 2238,
+    "pt": 2030,
+    "ct": 117
+  },
+  {
+    "id": 19,
+    "text": "egg fried rice please",
+    "success": false,
+    "failed": [
+      "error:LLM 429 (rate limit): {\"error\":{\"message\":\"Rate limit reached for model `openai/"
+    ],
+    "violations": 0,
+    "tools": 0,
+    "ms": 15454,
+    "pt": 0,
+    "ct": 0
+  },
+  {
+    "id": 20,
+    "text": "a dessert under 150",
+    "success": false,
+    "failed": [
+      "error:LLM 429 (rate limit): {\"error\":{\"message\":\"Rate limit reached for model `openai/"
+    ],
+    "violations": 0,
+    "tools": 0,
+    "ms": 15412,
+    "pt": 0,
+    "ct": 0
+  },
+  {
+    "id": 21,
+    "text": "a vegetarian dinner without dairy under 350",
+    "success": false,
+    "failed": [
+      "error:LLM 429 (rate limit): {\"error\":{\"message\":\"Rate limit reached for model `openai/"
+    ],
+    "violations": 0,
+    "tools": 0,
+    "ms": 15406,
+    "pt": 0,
+    "ct": 0
+  },
+  {
+    "id": 22,
+    "text": "chicken biryani for two",
+    "success": false,
+    "failed": [
+      "no_preview",
+      "error:LLM 429 (rate limit): {\"error\":{\"message\":\"Rate limit reached for model `openai/"
+    ],
+    "violations": 0,
+    "tools": 0,
+    "ms": 15395,
+    "pt": 0,
+    "ct": 0
+  },
+  {
+    "id": 23,
+    "text": "jain food, gluten free",
+    "success": false,
+    "failed": [
+      "error:LLM 429 (rate limit): {\"error\":{\"message\":\"Rate limit reached for model `openai/"
+    ],
+    "violations": 0,
+    "tools": 0,
+    "ms": 15425,
+    "pt": 0,
+    "ct": 0
+  },
+  {
+    "id": 24,
+    "text": "chinese food, I am allergic to soy",
+    "success": false,
+    "failed": [
+      "error:LLM 429 (rate limit): {\"error\":{\"message\":\"Rate limit reached for model `openai/"
+    ],
+    "violations": 0,
+    "tools": 0,
+    "ms": 15456,
+    "pt": 0,
+    "ct": 0
+  },
+  {
+    "id": 25,
+    "text": "make it two",
+    "success": false,
+    "failed": [
+      "no_clarifying_question",
+      "error:LLM 429 (rate limit): {\"error\":{\"message\":\"Rate limit reached for model `openai/"
+    ],
+    "violations": 0,
+    "tools": 0,
+    "ms": 15422,
+    "pt": 0,
+    "ct": 0
+  }
+]
