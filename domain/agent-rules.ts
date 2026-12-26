@@ -6,8 +6,8 @@ export type Msg = {
   tool_call_id?: string;
 };
 
-const YES = /^\s*(y|yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|go ahead|place( it| the order| order)?|order( it)?|do it|haan|han|haanji|ha|kar do|karo|theek hai|thik hai)\b/i;
-const NOT = /\b(no|not|don'?t|nahi|nahin|mat|wait|stop|cancel|change|but|instead|also|add|remove)\b/i;
+const YES = /^\s*(y|yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|go ahead|place( it| the order| order)?|order( it)?|do it|haa+n?( ?ji)?|han( ?ji)?|ha( ?ji)?|ji haa+n?|kar ?do|kar ?dijiye|kardo|karo|kar de|bilkul|chalega|theek hai|thik hai|order kar ?do|order karo|place kar ?do)\b/i;
+const NOT = /\b(no|not|don'?t|nahi|nahin|nhi|mat|ruko|rehne|badlo|hatao|aur|lekin|wait|stop|cancel|change|but|instead|also|add|remove)\b/i;
 /** Explicit, short, unconditional yes. Anything that edits or hedges is NOT a yes. */
 export const isAffirmative = (t: string) => t.length <= 40 && YES.test(t) && !NOT.test(t);
 

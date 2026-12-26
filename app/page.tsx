@@ -11,7 +11,7 @@ import ProfileModal from "@/components/ProfileModal";
 import RestaurantView from "@/components/RestaurantView";
 import { CITIES, CUISINES, DIET_LABEL, STAGE_LABEL, TERMINAL, THUMB, makeCall, rupee } from "@/lib/client";
 
-type View = "home" | "orders" | "favorites" | "list";
+type View = "home" | "orders" | "favorites" | "list" | "offers";
 const NONE = { restaurants: new Set<string>(), dishes: new Set<string>() };
 
 export default function App() {
@@ -146,9 +146,9 @@ export default function App() {
           <select className="loc" aria-label="Delivery city" value={user.city} onChange={(e) => changeCity(e.target.value)}>
             {!user.city && <option value="">Select city</option>}{CITIES.map((c) => <option key={c}>{c}</option>)}
           </select>
-          <div className="searchbox"><span>🔍</span><input placeholder="Search for restaurants or dishes" value={q} onChange={(e) => { setQ(e.target.value); setView("home"); }} /></div>
+          <form className="searchbox" role="search" onSubmit={(e) => { e.preventDefault(); setView("home"); (document.activeElement as HTMLElement | null)?.blur(); setTimeout(() => allRef.current?.scrollIntoView({ behavior: "smooth" }), 80); }}><button type="submit" className="sbtn" aria-label="Search">🔍</button><input type="search" enterKeyHint="search" placeholder="Search for restaurants or dishes" value={q} onChange={(e) => { setQ(e.target.value); setView("home"); }} /></form>
           {navLink("home", "Explore")}
-          <button className="navl hide-sm" onClick={() => { setView("home"); setTimeout(() => document.getElementById("offers")?.scrollIntoView({ behavior: "smooth" }), 60); }}>Offers</button>
+          {navLink("offers", "Offers")}
           {navLink("favorites", "♡ Favorites")}
           <button className={"navl" + (view === "orders" ? " on" : "")} onClick={() => setView("orders")}>Orders{active.length ? ` (${active.length})` : ""}</button>
           <button className="navl cartb" onClick={() => { setCartOpen(true); setGenieOpen(false); }}>🛒 Cart{count > 0 && <span className="badge">{count}</span>}</button>
@@ -159,6 +159,17 @@ export default function App() {
       {view === "orders" && <Orders orders={orders} onCancel={cancel} onPay={pay} onBack={() => setView("home")} />}
       {view === "list" && list && (
         <div className="wrap"><button className="btn" onClick={() => setView("home")}>← Back</button><h2>{list.title}</h2><p className="dsub">{list.subtitle}</p><div className="cgrid">{list.cards.map(dc)}</div></div>
+      )}
+      {view === "offers" && (
+        <div className="wrap">
+          <h2>Offers for you</h2>
+          {!feed ? <div className="dsub">Loading…</div> : !feed.deals?.length ? <div className="ocard dsub">No offers in your area right now.</div> : feed.deals.map((d: any) => (
+            <section className="deal" key={d.id}>
+              <div className="panel-h"><div><h3>{d.title}</h3><p>{d.subtitle}</p></div><a onClick={() => showList(d.title, d.subtitle, d.dishes)}>View all →</a></div>
+              <div className="hrow">{d.dishes.map(dc)}</div>
+            </section>
+          ))}
+        </div>
       )}
       {view === "favorites" && (
         <div className="wrap">
@@ -177,7 +188,7 @@ export default function App() {
 
       {view === "home" && (
         <>
-          <section className="hero2">
+          <section className="hero2" hidden={!!q.trim()}>
             <div className="hero2-in">
               <div className="hero2-text">
                 <span className="aibadge">✨ AI-Personalized Food Ordering</span>
@@ -195,7 +206,7 @@ export default function App() {
             </div>
           </section>
           <div className="wrap" style={{ paddingTop: 8 }}>
-            <div className="cats">
+            <div className="cats" hidden={!!q.trim()}>
               <button className={"cat all" + (!cuisine && !veg ? " on" : "")} onClick={() => { setCuisine(""); setVeg(false); }}>All</button>
               {[...CUISINES, "Pure Veg"].map((c) => (
                 <button key={c} className={"cat" + ((c === "Pure Veg" ? veg : cuisine === c) ? " on" : "")} onClick={() => (c === "Pure Veg" ? (setVeg(!veg), setCuisine("")) : pickCuisine(cuisine === c ? "" : c))}>
@@ -203,14 +214,14 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {!feed ? <div className="dsub" style={{ padding: 20 }}>Finding food for you…</div> : (
+            {q.trim() ? null : !feed ? <div className="dsub" style={{ padding: 20 }}>Finding food for you…</div> : (
               <div className="panels">
                 {panel({ cls: "p1", title: "Quick picks for you", sub: "Selected from your taste, budget and past orders.", cards: feed.quickPicks, empty: "No matches within your budget yet. Try raising it in your preferences." })}
                 {panel({ cls: "p2", title: "Popular nearby", sub: "Top-rated restaurants in your area.", cards: feed.popularNearby, empty: "No restaurants found for this city." })}
                 {panel({ cls: "p3", title: "Order again", sub: "Your recent favorites, just a tap away.", cards: feed.orderAgain, empty: "Your past orders will show up here." })}
               </div>
             )}
-            <div id="offers">
+            <div id="offers" hidden={!!q.trim()}>
               {feed?.deals?.map((d: any) => (
                 <section className="deal" key={d.id}>
                   <div className="panel-h"><div><h3>{d.title}</h3><p>{d.subtitle}</p></div><a onClick={() => showList(d.title, d.subtitle, d.dishes)}>View all →</a></div>
@@ -219,7 +230,7 @@ export default function App() {
               ))}
             </div>
             <div ref={allRef} style={{ scrollMarginTop: 80 }}>
-              <h3 style={{ margin: "22px 0 8px" }}>All restaurants{cuisine ? ` · ${cuisine}` : ""}</h3>
+              <h3 style={{ margin: "22px 0 8px" }}>{q.trim() ? `Results for “${q.trim()}”` : "All restaurants"}{cuisine ? ` · ${cuisine}` : ""}</h3>
               <div className="chips">
                 <button className={"chip" + (veg ? " on" : "")} onClick={() => setVeg(!veg)}>🟢 Pure veg</button>
                 <button className={"chip" + (top ? " on" : "")} onClick={() => setTop(!top)}>★ 4.0+</button>

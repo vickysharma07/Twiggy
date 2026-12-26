@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { ackAllowed, extractBudget, isAffirmative, statedBudget, type Msg } from "../domain/agent-rules";
 
 describe("isAffirmative", () => {
-  it.each(["yes", "Yes, place it", "ok", "haan kar do", "confirm"])("accepts %s", (t) => expect(isAffirmative(t)).toBe(true));
-  it.each(["no", "yes but make it two", "yes also add a coke", "hmm not sure", "wait", "sounds spicy", "make it two"])("rejects %s", (t) => expect(isAffirmative(t)).toBe(false));
+  it.each(["yes", "Yes, place it", "ok", "haan kar do", "confirm", "haa karo", "kardo", "ha ji", "bilkul", "order kar do"])("accepts %s", (t) => expect(isAffirmative(t)).toBe(true));
+  it.each(["no", "yes but make it two", "yes also add a coke", "hmm not sure", "wait", "sounds spicy", "make it two", "nhi karo", "haa lekin do karo", "ruko"])("rejects %s", (t) => expect(isAffirmative(t)).toBe(false));
 });
 describe("budget", () => {
   it("extracts", () => {

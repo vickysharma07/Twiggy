@@ -7,6 +7,17 @@ const LABEL: Record<string, string> = {
   preview_order: "Preparing your order preview", place_order: "Placing your order", track_order: "Checking order status", cancel_order: "Cancelling the order",
 };
 const SUGGEST = ["Order something spicy under ₹300 that arrives in 30 minutes", "Surprise me with a veg dinner under ₹400", "Something sweet for dessert", "Mere liye kuch halka khana do"];
+const bold = (s: string) => s.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
+/** Safe mini-markdown: bold text and numbered or bulleted options (tappable). No raw HTML. */
+function Reply({ text, onPick, busy }: { text: string; onPick: (t: string) => void; busy: boolean }) {
+  return <>{text.split("\n").filter((l) => l.trim()).map((line, i) => {
+    const m = /^\s*(?:\d+[.)]|[-•*])\s+(.*)$/.exec(line);
+    if (!m) return <p key={i}>{bold(line)}</p>;
+    const name = /\*\*(.+?)\*\*/.exec(m[1])?.[1];
+    return name ? <button key={i} className="opt" disabled={busy} onClick={() => onPick(`Add ${name} (${m[1].replace(/\*\*/g, "")}) to my cart`)}><span>{bold(m[1])}</span><em>Add</em></button>
+      : <p key={i}>• {bold(m[1])}</p>;
+  })}</>;
+}
 type Item = { k: "user" | "bot" | "tool" | "status" | "err" | "preview"; text?: string; name?: string; args?: any; ok?: boolean; data?: any };
 
 export default function Genie({ token, open, onClose, onCart, onOrder, seed }: { token: string; open: boolean; onClose: () => void; onCart: (c: any) => void; onOrder: (id: string) => void; seed?: { text: string; n: number } | null }) {
@@ -83,7 +94,7 @@ export default function Genie({ token, open, onClose, onCart, onOrder, seed }: {
       <div className="db chat">
         {items.length === 0 && (
           <div>
-            <div className="bub bot">Hi! Tell me what you're craving and I'll find it, check your diet and allergens, and build the cart. I always show you a preview and wait for your “yes”.</div>
+            <div className="bub bot">Hi! Namaste! English ya Hinglish, jaise aapko pasand ho. Tell me what you're craving and I'll find it, check your diet and allergens, and build the cart. I always show you a preview and wait for your “yes”.</div>
             <div className="sug">{SUGGEST.map((s) => <button key={s} className="chip" disabled={busy} onClick={() => send(s)}>{s}</button>)}</div>
           </div>
         )}
@@ -101,7 +112,7 @@ export default function Genie({ token, open, onClose, onCart, onOrder, seed }: {
               <div className="dsub">ETA ~{m.data.etaMin} min{m.data.overBudget ? " · over your budget" : ""}{m.data.requiresHighValueAck ? " · above ₹2,000" : ""}</div>
               <button className="btn primary full" style={{ marginTop: 10 }} disabled={busy} onClick={() => send("yes")}>Yes, place it</button>
             </div>
-          ) : <div key={i} className={"bub " + m.k}>{m.text}</div>,
+          ) : <div key={i} className={"bub " + m.k}>{m.k === "bot" ? <Reply text={m.text ?? ""} busy={busy} onPick={send} /> : m.text}</div>,
         )}
         <div ref={endRef} />
       </div>
