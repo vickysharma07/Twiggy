@@ -1,7 +1,7 @@
 "use client";
 import { STAGES, STAGE_LABEL, TERMINAL, rupee } from "@/lib/client";
 
-export default function Orders({ orders, onCancel, onBack }: { orders: any[]; onCancel: (id: string) => void; onBack: () => void }) {
+export default function Orders({ orders, onCancel, onBack, onPay }: { orders: any[]; onCancel: (id: string) => void; onBack: () => void; onPay: (id: string) => void }) {
   const sorted = [...orders].sort((a, b) => Number(TERMINAL.includes(a.status)) - Number(TERMINAL.includes(b.status)) || +new Date(b.placedAt) - +new Date(a.placedAt));
   return (
     <div className="wrap">
@@ -20,7 +20,7 @@ export default function Orders({ orders, onCancel, onBack }: { orders: any[]; on
               <b>{rupee(o.total)}</b>
             </div>
             <div className="dsub" style={{ margin: "8px 0" }}>{o.items.map((i: any) => `${i.qty}× ${i.name}`).join(", ")}</div>
-            {o.status === "CANCELLED" ? <div className="cancelled">Order cancelled</div> : (
+            {o.status === "PENDING_PAYMENT" ? <button className="btn" onClick={() => onPay(o.orderId)}>Pay {rupee(o.total)} with PayGrid</button> : o.status === "CANCELLED" ? <div className="cancelled">Order cancelled</div> : (
               <>
                 <div className="stepper">
                   {STAGES.map((s, i) => <div key={s} className={"stg" + (i <= idx ? " done" : "") + (i === idx ? " cur" : "")}><i />{STAGE_LABEL[s]}</div>)}
@@ -28,7 +28,7 @@ export default function Orders({ orders, onCancel, onBack }: { orders: any[]; on
                 <div className="dsub">{o.status === "DELIVERED" ? "Delivered. Enjoy your meal! 🎉" : `Arriving in ~${o.remainingMin} min`}</div>
               </>
             )}
-            {(o.status === "PLACED" || o.status === "ACCEPTED") && <button className="btn" style={{ marginTop: 10 }} onClick={() => onCancel(o.orderId)}>Cancel order</button>}
+            {(o.status === "PENDING_PAYMENT" || o.status === "PLACED" || o.status === "ACCEPTED") && <button className="btn" style={{ marginTop: 10 }} onClick={() => onCancel(o.orderId)}>Cancel order</button>}
           </div>
         );
       })}

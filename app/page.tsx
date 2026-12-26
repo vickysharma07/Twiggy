@@ -81,6 +81,19 @@ export default function App() {
     }
   }
   const clearCart = async () => { if (call) setCart(await call("/api/cart", "DELETE")); };
+  const pay = async (id: string) => {
+    try {
+      const c = await call!(`/api/orders/${id}/pay`, "POST");
+      const w = window as any;
+      if (!w.PayGrid) await new Promise<void>((ok, fail) => {
+        const el = document.createElement("script");
+        el.src = c.sdkUrl; el.onload = () => ok();
+        el.onerror = () => { el.remove(); fail(new Error("PayGrid checkout could not load")); };
+        document.body.appendChild(el);
+      });
+      new w.PayGrid({ key: c.key, paymentSessionId: c.sessionId, onClose: refreshOrders }).open();
+    } catch (e: any) { flash(e.message); }
+  };
   const cancel = async (id: string) => { try { await call!(`/api/orders/${id}`, "DELETE"); flash("Order cancelled"); refreshOrders(); } catch (e: any) { flash(e.message); } };
   const logout = () => { localStorage.removeItem("tw_token"); setToken(null); setUser(null); setCart(null); setOrders([]); setProfileOpen(false); };
   async function saveProfile() {
@@ -105,7 +118,7 @@ export default function App() {
         </div>
       </header>
 
-      {view === "orders" ? <Orders orders={orders} onCancel={cancel} onBack={() => setView("home")} /> : (
+      {view === "orders" ? <Orders orders={orders} onCancel={cancel} onPay={pay} onBack={() => setView("home")} /> : (
         <div className="wrap">
           <div className="hero">
             <h1>Hungry{user.name ? `, ${user.name.split(" ")[0]}` : ""}?</h1>

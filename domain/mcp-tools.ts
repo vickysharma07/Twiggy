@@ -87,7 +87,7 @@ export function buildServer(user: svc.User) {
   }, run((a) => svc.placeOrder(user, a.confirmation_id, !!a.acknowledge_high_value, !!a.acknowledge_over_budget)));
 
   s.registerTool("track_order", {
-    description: "Status of an order (latest if order_id omitted): PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED.",
+    description: "Status of an order (latest if order_id omitted): PENDING_PAYMENT (user must pay from the Orders page), PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, CANCELLED.",
     inputSchema: { order_id: z.string().optional() }, outputSchema: orderShape,
   }, run((a) => svc.trackOrder(user, a.order_id)));
 
