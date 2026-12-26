@@ -7,7 +7,7 @@ export const makeCall = (token: string): Call => async (path, method = "GET", bo
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error?.message ?? "Request failed"), { code: j.error?.code });
+  if (!r.ok) throw Object.assign(new Error(j.error?.message ?? "Request failed"), j.error ?? {});
   return j;
 };
 
@@ -39,3 +39,14 @@ export const TERMINAL = ["DELIVERED", "CANCELLED"];
 export const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 export const STAGE_LABEL: Record<string, string> = { PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "On the way", DELIVERED: "Delivered", CANCELLED: "Cancelled" };
 export const cleanText = (s: string) => (s ?? "").replace(/\[removed[^\]]*\]/g, "").trim();
+
+export const PHOTO: Record<string, string | null> = {
+  Biryani: "/img/dish-biryani.jpg", Chinese: "/img/dish-chinese.jpg", Desserts: "/img/dish-desserts.jpg", Healthy: "/img/dish-healthy.jpg",
+  "North Indian": "/img/dish-north-indian.jpg", "South Indian": "/img/dish-south-indian.jpg", "Street Food": "/img/dish-street-food.jpg", Seafood: null,
+};
+export const THUMB: Record<string, string> = {
+  Biryani: "/img/cat-biryani.jpg", Chinese: "/img/cat-chinese.jpg", Desserts: "/img/cat-desserts.jpg", Healthy: "/img/cat-healthy.jpg", Seafood: "/img/cat-seafood.jpg",
+  "South Indian": "/img/cat-south-indian.jpg", "Street Food": "/img/cat-street-food.jpg", "Pure Veg": "/img/cat-pure-veg.jpg", "North Indian": "/img/cat-biryani.jpg",
+};
+export const COUNTRY_CODES: [string, string][] = [["+91", "India"], ["+1", "US / Canada"], ["+44", "UK"], ["+971", "UAE"], ["+65", "Singapore"], ["+61", "Australia"]];
+export const DIET_LABEL: Record<string, string> = { veg: "Vegetarian", nonveg: "Non-veg", jain: "Jain", eggetarian: "Eggetarian" };

@@ -3,7 +3,7 @@ import { and, desc, eq, ilike, inArray, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import * as t from "@/db/schema";
 import { DomainError } from "./errors";
-import { paygrid, paygridEnabled } from "@/lib/paygrid";
+import { notifyOrderPlaced } from "@/lib/ordermail";
 import { cartHash, checkDish, etaMin as calcEta, haversineKm, HIGH_VALUE, PREVIEW_TTL_MS, sanitizeText, statusAt } from "./rules";
 
 export type User = typeof t.users.$inferSelect;
@@ -14,11 +14,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const clean = <T extends { description: string }>(x: T): T => ({ ...x, description: sanitizeText(x.description) });
 const avg = (a: number[]) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0);
 
-function km(user: User, r: Rest, c?: { lat: number; lng: number }) {
+export function km(user: User, r: Rest, c?: { lat: number; lng: number }) {
   if (user.lat != null && user.lng != null) return haversineKm(user.lat, user.lng, r.lat, r.lng);
   return c ? haversineKm(c.lat, c.lng, r.lat, r.lng) : 3;
 }
-async function centroid(city: string) {
+export async function centroid(city: string) {
   const rs = await db.select({ lat: t.restaurants.lat, lng: t.restaurants.lng }).from(t.restaurants).where(ilike(t.restaurants.city, city));
   return { lat: avg(rs.map((r) => r.lat)), lng: avg(rs.map((r) => r.lng)) };
 }
@@ -99,7 +99,7 @@ export async function addToCart(user: User, dishId: string, quantity: number, mo
   let cart = await getCart(user.id);
   if (cart && cart.items.length && cart.restaurantId !== d.restaurantId) {
     if (!clearExisting) throw new DomainError("DIFFERENT_RESTAURANT", "Cart has items from another restaurant. Ask the user, then retry with clear_existing=true.");
-    cart = null as unknown as typeof cart;
+    cart = undefined;
   }
   const items = cart?.items.map((i) => ({ ...i })) ?? [];
   const cur = items.find((i) => i.dishId === dishId);
@@ -142,7 +142,12 @@ export async function viewCart(user: User) {
 }
 
 /* ---------- orders ---------- */
+const requireVerifiedEmail = (user: User) => {
+  if (!user.email || !user.emailVerifiedAt) throw new DomainError("EMAIL_VERIFICATION_REQUIRED", "Add and verify your email in Profile before placing an order. (Tell the user; do not retry.)");
+};
+
 export async function previewOrder(user: User) {
+  requireVerifiedEmail(user);
   const v = await viewCart(user);
   const cart = await getCart(user.id);
   if (v.empty || !v.restaurant || !cart) throw new DomainError("EMPTY_CART", "Cart is empty");
@@ -156,6 +161,7 @@ export async function previewOrder(user: User) {
 }
 
 export async function placeOrder(user: User, confirmationId: string, ackHighValue = false, ackOverBudget = false) {
+  requireVerifiedEmail(user);
   if (!UUID.test(confirmationId ?? "")) throw new DomainError("INVALID_CONFIRMATION", "Invalid confirmation id. Call preview_order first.");
   const [p] = await db.select().from(t.previews).where(and(eq(t.previews.id, confirmationId), eq(t.previews.userId, user.id)));
   if (!p) throw new DomainError("INVALID_CONFIRMATION", "Unknown confirmation id. Call preview_order first.");
@@ -174,69 +180,22 @@ export async function placeOrder(user: User, confirmationId: string, ackHighValu
   if (!claimed.length) throw new DomainError("INVALID_CONFIRMATION", "Confirmation id already used");
   const [o] = await db.insert(t.orders).values({
     userId: user.id, restaurantId: v.restaurant.id, restaurantName: v.restaurant.name,
-    items: v.lines, total: v.total, etaMin: v.etaMin, paymentStatus: paygridEnabled() ? "PENDING" : "NONE",
+    items: v.lines, total: v.total, etaMin: v.etaMin,
   }).returning();
   await db.delete(t.carts).where(eq(t.carts.userId, user.id));
+  await notifyOrderPlaced(user, o); // after commit; swallowed errors, so the order is never affected
   return orderView(o);
 }
 
 const orderView = (o: typeof t.orders.$inferSelect) => {
-  const status = !o.cancelledAt && o.paymentStatus === "PENDING" ? "PENDING_PAYMENT" : statusAt(o);
-  const remaining = status === "PENDING_PAYMENT" ? o.etaMin : status === "DELIVERED" || status === "CANCELLED" ? 0
+  const status = statusAt(o);
+  const remaining = status === "DELIVERED" || status === "CANCELLED" ? 0
     : Math.max(0, Math.ceil(o.etaMin - ((Date.now() - o.placedAt.getTime()) / 60000) * Number(process.env.SIM_SPEED ?? 20)));
   return {
     orderId: o.id, status, restaurantId: o.restaurantId, restaurantName: o.restaurantName,
     items: o.items, total: o.total, etaMin: o.etaMin, remainingMin: remaining, placedAt: o.placedAt.toISOString(),
   };
 };
-
-type Order = typeof t.orders.$inferSelect;
-
-async function refund(o: Order) {
-  await paygrid("/v1/refunds", { payment_id: o.paymentId, amount_minor: o.total * 100 }, `${o.id}:refund`);
-  await db.update(t.orders).set({ paymentStatus: "REFUNDED" }).where(eq(t.orders.id, o.id));
-}
-
-/** Trusts only PayGrid's server-side record, never the browser or the webhook body. */
-async function syncPayment(o: Order): Promise<Order> {
-  if (o.paymentStatus !== "PENDING" || !o.paymentId) return o;
-  try {
-    const p = await paygrid(`/v1/payments/${o.paymentId}`);
-    if (p.status !== "SUCCEEDED" || p.order_id !== o.id || p.amount_minor !== o.total * 100 || p.currency !== "INR") return o;
-    // delivery timer starts at payment time; the WHERE makes this happen once
-    const [u] = await db.update(t.orders).set({ paymentStatus: "PAID", placedAt: new Date() })
-      .where(and(eq(t.orders.id, o.id), eq(t.orders.paymentStatus, "PENDING"))).returning();
-    if (!u) return (await db.select().from(t.orders).where(eq(t.orders.id, o.id)))[0];
-    if (u.cancelledAt) { await refund(u); return { ...u, paymentStatus: "REFUNDED" }; }
-    return u;
-  } catch (e) {
-    console.error("payment sync failed", e);
-    return o;
-  }
-}
-
-export async function startPayment(user: User, orderId: string) {
-  const o = await syncPayment(await findOrder(user, orderId));
-  if (o.cancelledAt || o.paymentStatus !== "PENDING") throw new DomainError("CONFLICT", "Order is not awaiting payment");
-  if (o.paymentId) {
-    const old = await paygrid(`/v1/payments/${o.paymentId}`);
-    if (old.status === "CREATED") return checkout(old.session_id);
-    if (!["FAILED", "BLOCKED", "CANCELLED"].includes(old.status)) throw new DomainError("CONFLICT", `Payment is ${old.status}; please wait`);
-  }
-  const p = await paygrid("/v1/payments", { amount_minor: o.total * 100, currency: "INR", order_id: o.id, payment_method: "mock_bank" }, `${o.id}:${o.paymentId ?? "first"}`);
-  await db.update(t.orders).set({ paymentId: p.payment_id }).where(eq(t.orders.id, o.id));
-  return checkout(p.session_id);
-}
-const checkout = (sessionId: string) => ({
-  sessionId, key: process.env.PAYGRID_PUBLISHABLE_KEY!,
-  sdkUrl: `${process.env.PAYGRID_CHECKOUT_URL ?? "http://localhost:5173"}/paygrid.js`,
-});
-
-/** Webhook entry point. */
-export async function syncByPaymentId(paymentId: string) {
-  const [o] = await db.select().from(t.orders).where(eq(t.orders.paymentId, paymentId));
-  if (o) await syncPayment(o);
-}
 
 async function findOrder(user: User, orderId?: string) {
   if (orderId && !UUID.test(orderId)) throw new DomainError("NOT_FOUND", "Order not found");
@@ -247,18 +206,17 @@ async function findOrder(user: User, orderId?: string) {
   return o;
 }
 export async function trackOrder(user: User, orderId?: string) {
-  return orderView(await syncPayment(await findOrder(user, orderId)));
+  return orderView(await findOrder(user, orderId));
 }
 export async function listOrders(user: User) {
   const os = await db.select().from(t.orders).where(eq(t.orders.userId, user.id)).orderBy(desc(t.orders.placedAt)).limit(50);
-  return (await Promise.all(os.map(syncPayment))).map(orderView);
+  return os.map(orderView);
 }
 export async function cancelOrder(user: User, orderId: string) {
-  const o = await syncPayment(await findOrder(user, orderId));
-  const s = orderView(o).status;
+  const o = await findOrder(user, orderId);
+  const s = statusAt(o);
   if (s === "CANCELLED") return orderView(o);
-  if (s !== "PENDING_PAYMENT" && s !== "PLACED" && s !== "ACCEPTED") throw new DomainError("CANNOT_CANCEL", `Order is ${s}; it can only be cancelled before PREPARING`);
-  if (o.paymentStatus === "PAID") await refund(o);
+  if (s !== "PLACED" && s !== "ACCEPTED") throw new DomainError("CANNOT_CANCEL", `Order is ${s}; it can only be cancelled before PREPARING`);
   const [u] = await db.update(t.orders).set({ cancelledAt: new Date() }).where(eq(t.orders.id, o.id)).returning();
   return orderView(u);
 }

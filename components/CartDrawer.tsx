@@ -2,18 +2,19 @@
 import { useState } from "react";
 import { Call, rupee } from "@/lib/client";
 
-export default function CartDrawer({ open, onClose, cart, setQty, call, user, onPlaced, onClear }: { open: boolean; onClose: () => void; cart: any; setQty: (id: string, q: number) => void; call: Call; user: any; onPlaced: () => void; onClear: () => void }) {
+export default function CartDrawer({ open, onClose, cart, setQty, call, user, onPlaced, onClear, onVerifyEmail }: { open: boolean; onClose: () => void; cart: any; setQty: (id: string, q: number) => void; call: Call; user: any; onPlaced: () => void; onClear: () => void; onVerifyEmail: () => void }) {
   const [step, setStep] = useState<"cart" | "review">("cart");
   const [preview, setPreview] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ackMsg, setAckMsg] = useState("");
+  const [needEmail, setNeedEmail] = useState(false);
   const empty = !cart || cart.empty;
 
   async function review() {
     setBusy(true); setErr(""); setAckMsg("");
     try { setPreview(await call("/api/orders/preview", "POST")); setStep("review"); }
-    catch (e: any) { setErr(e.message); }
+    catch (e: any) { setErr(e.message); setNeedEmail(e.code === "EMAIL_VERIFICATION_REQUIRED"); }
     setBusy(false);
   }
   async function place(ack = false) {
@@ -54,7 +55,7 @@ export default function CartDrawer({ open, onClose, cart, setQty, call, user, on
               {cart.needsHighValueAck && <div className="warn">Orders above ₹2,000 need an extra confirmation.</div>}
               {cart.warnings?.map((w: string) => <div className="err" key={w}>{w}</div>)}
               {ackMsg && <div className="warn"><b>Please confirm:</b> {ackMsg.replace(/Ask the user.*$/, "")}</div>}
-              {err && <div className="err">{err}</div>}
+              {err && <div className="err">{err}{needEmail && <div><button className="btn primary" style={{ marginTop: 8 }} onClick={onVerifyEmail}>Verify email</button></div>}</div>}
             </>
           )}
         </div>

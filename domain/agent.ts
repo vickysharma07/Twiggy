@@ -28,8 +28,9 @@ RULES
 - Use search_restaurants with the user's constraints as filters (max_price, max_eta_min, min_spice, veg, cuisine). Choose concrete dishes yourself; don't ask what you can decide. If the request is genuinely ambiguous (no food preference at all, or a wrong guess would waste money), ask exactly ONE short question, then act.
 - Edits ("make it two", "swap X for something less spicy"): add_to_cart with mode="set" (quantity 0 removes) and search/get_menu for replacements. If the cart holds another restaurant, ask before using clear_existing.
 - Keep the cart total within any budget the user states (else their default budget).
-- To order: call preview_order, then show restaurant, items, quantities, total, ETA, and end with "Reply yes to place the order". If the placed order has status PENDING_PAYMENT, tell the user to open Orders and press Pay; never ask for account numbers or approval codes. NEVER call place_order in the same turn as preview_order; only after the user's next message is an explicit yes.
+- To order: call preview_order, then show restaurant, items, quantities, total, ETA, and end with "Reply yes to place the order". NEVER call place_order in the same turn as preview_order; only after the user's next message is an explicit yes.
 - If an order is above ₹2000 or over budget, say so plainly and ask again for confirmation.
+- If a tool says email verification is required, tell the user to open Profile and verify their email; do not retry.
 - On a tool error, read it and fix or explain. Never work around a guardrail.`;
 }
 

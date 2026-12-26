@@ -9,7 +9,7 @@ const LABEL: Record<string, string> = {
 const SUGGEST = ["Order something spicy under ₹300 that arrives in 30 minutes", "Surprise me with a veg dinner under ₹400", "Something sweet for dessert", "Mere liye kuch halka khana do"];
 type Item = { k: "user" | "bot" | "tool" | "status" | "err" | "preview"; text?: string; name?: string; args?: any; ok?: boolean; data?: any };
 
-export default function Genie({ token, open, onClose, onCart, onOrder }: { token: string; open: boolean; onClose: () => void; onCart: (c: any) => void; onOrder: (id: string) => void }) {
+export default function Genie({ token, open, onClose, onCart, onOrder, seed }: { token: string; open: boolean; onClose: () => void; onCart: (c: any) => void; onOrder: (id: string) => void; seed?: { text: string; n: number } | null }) {
   const [items, setItems] = useState<Item[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,6 +60,8 @@ export default function Genie({ token, open, onClose, onCart, onOrder }: { token
     else if (e.type === "done") hist.current = [...hist.current, ...e.messages];
     else if (e.type === "error") setItems((i) => [...i, { k: "err", text: e.message }]);
   }
+
+  useEffect(() => { if (seed?.text) send(seed.text); }, [seed?.n]); // message typed in the homepage "Ask Genie" bar
 
   async function send(text: string) {
     if (!text.trim() || busy) return;

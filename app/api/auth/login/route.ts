@@ -1,3 +1,4 @@
 import { handle } from "@/lib/http";
-import { login } from "@/lib/auth";
-export const POST = handle(async (req) => login(await req.json()));
+import { startLogin } from "@/lib/authflows";
+import { ipOf } from "@/lib/ratelimit";
+export const POST = handle(async (req) => startLogin(await req.json(), ipOf(req)));
