@@ -94,6 +94,19 @@ export default function App() {
   }
   const qtyOf = (id: string) => cart?.lines?.find((l: any) => l.dishId === id)?.qty ?? 0;
   const clearCart = async () => { if (call) setCart(await call("/api/cart", "DELETE")); };
+  const pay = async (id: string) => {
+    try {
+      const c = await call!(`/api/orders/${id}/pay`, "POST");
+      const w = window as any;
+      if (!w.PayGrid) await new Promise<void>((ok, fail) => {
+        const el = document.createElement("script");
+        el.src = c.sdkUrl; el.onload = () => ok();
+        el.onerror = () => { el.remove(); fail(new Error("PayGrid checkout could not load")); };
+        document.body.appendChild(el);
+      });
+      new w.PayGrid({ key: c.key, paymentSessionId: c.sessionId, onClose: refreshOrders }).open();
+    } catch (e: any) { flash(e.message); }
+  };
   const cancel = async (id: string) => { try { await call!(`/api/orders/${id}`, "DELETE"); flash("Order cancelled"); refreshOrders(); } catch (e: any) { flash(e.message); } };
   async function logout() { try { await call?.("/api/auth/logout", "POST"); } catch {} localStorage.removeItem("tw_token"); setToken(null); setUser(null); setCart(null); setOrders([]); setFeed(null); setFavs(NONE); setProfileOpen(false); setView("home"); }
   async function toggleFav(kind: "restaurant" | "dish", id: string) {
@@ -143,7 +156,7 @@ export default function App() {
         </div>
       </header>
 
-      {view === "orders" && <Orders orders={orders} onCancel={cancel} onBack={() => setView("home")} />}
+      {view === "orders" && <Orders orders={orders} onCancel={cancel} onPay={pay} onBack={() => setView("home")} />}
       {view === "list" && list && (
         <div className="wrap"><button className="btn" onClick={() => setView("home")}>← Back</button><h2>{list.title}</h2><p className="dsub">{list.subtitle}</p><div className="cgrid">{list.cards.map(dc)}</div></div>
       )}
@@ -239,8 +252,8 @@ export default function App() {
       {sel && <RestaurantView pre={sel} call={call} cart={cart} setQty={setQty} onClose={() => setSel(null)} />}
       <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} setQty={setQty} call={call} user={user} onClear={clearCart}
         onVerifyEmail={() => { setCartOpen(false); setProfileOpen("email"); }}
-        onPlaced={() => { setCartOpen(false); setSel(null); clearCart(); refreshOrders(); loadFeed(); setView("orders"); flash("Order placed! A confirmation email is on its way 🎉"); }} />
-      <Genie token={token} open={genieOpen} seed={seed} onClose={() => setGenieOpen(false)} onCart={setCart} onOrder={() => { refreshOrders(); loadFeed(); flash("Order placed via Genie 🎉"); }} />
+        onPlaced={() => { setCartOpen(false); setSel(null); clearCart(); refreshOrders(); loadFeed(); setView("orders"); flash("Order created! Complete the payment below."); }} />
+      <Genie token={token} open={genieOpen} seed={seed} onClose={() => setGenieOpen(false)} onCart={setCart} onOrder={() => { refreshOrders(); loadFeed(); flash("Order created via Genie. Pay from the Orders page."); }} />
       {!genieOpen && <button className="fab" onClick={() => { setGenieOpen(true); setCartOpen(false); setSel(null); }}>✨ Ask Genie</button>}
       {ao && view !== "orders" && <div className="banner" onClick={() => setView("orders")}>🛵 {ao.restaurantName} · {STAGE_LABEL[ao.status]}{ao.remainingMin ? ` · ~${ao.remainingMin} min` : ""}</div>}
       {toast && <div className="toast">{toast}</div>}

@@ -78,6 +78,8 @@ export const orders = pgTable("orders", {
   etaMin: integer("eta_min").notNull(),
   placedAt: timestamp("placed_at").notNull().defaultNow(),
   cancelledAt: timestamp("cancelled_at"),
+  paymentId: text("payment_id"),
+  paymentStatus: text("payment_status").notNull().default("NONE"), // NONE | PENDING | PAID | REFUNDED
   confirmationClaimedAt: timestamp("confirmation_claimed_at"),
   confirmationSentAt: timestamp("confirmation_sent_at"),
 });

@@ -16,7 +16,7 @@ export async function notifyOrderPlaced(user: Who, o: OrderRow) {
       .where(and(eq(orders.id, o.id), isNull(orders.confirmationClaimedAt))).returning({ id: orders.id });
     if (!claimed) return;
     try {
-      const m = orderEmail({ name: user.name, orderId: o.id, restaurant: o.restaurantName, items: o.items, total: o.total, payment: "Cash on delivery (payment due at delivery)", address: user.address || user.city || "Address not provided", etaMin: o.etaMin });
+      const m = orderEmail({ name: user.name, orderId: o.id, restaurant: o.restaurantName, items: o.items, total: o.total, payment: o.paymentStatus === "PAID" ? "Paid online via PayGrid (test payment)" : "Cash on delivery (payment due at delivery)", address: user.address || user.city || "Address not provided", etaMin: o.etaMin });
       await sendEmail({ to: user.email, ...m, idempotencyKey: `order-confirmation-${o.id}` });
       await db.update(orders).set({ confirmationSentAt: new Date() }).where(eq(orders.id, o.id));
     } catch (e) {
