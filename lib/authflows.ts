@@ -1,4 +1,4 @@
-// Every interactive login/registration goes through an OTP challenge; a session token is issued only after verification.
+// Email/password sign-in issues a session directly. OTP flows are kept for later, switched off unless AUTH_OTP_ENABLED=true.
 import { randomBytes } from "crypto";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
@@ -12,6 +12,12 @@ import type { User } from "@/domain/service";
 import { SESSION_TTL_MS, issueToken, normProfile, profileSchema, publicUser } from "./auth";
 import { hit, sha } from "./ratelimit";
 
+const requireOtp = () => {
+  if (process.env.AUTH_OTP_ENABLED !== "true") throw new DomainError("COMING_SOON", "This feature is coming soon.");
+};
+const session = async (u: User) => ({ token: await issueToken(u.id, SESSION_TTL_MS), user: publicUser(u) });
+const TAKEN = "An account with this email already exists. Please sign in.";
+
 const DUMMY_HASH = bcrypt.hashSync("twiggy-timing-equaliser", 10); // compared when the account doesn't exist
 const email = z.string({ message: "Enter your email" }).trim().max(200).email("Enter a valid email address").transform(normalizeEmail);
 const password = z.string({ message: "Enter your password" }).min(8, "Password must be at least 8 characters").max(200);
@@ -22,31 +28,36 @@ const phone = z.string({ message: "Enter your mobile number" }).transform((v, ct
 });
 const byEmail = async (e: string) => (await db.select().from(users).where(eq(users.email, e)))[0];
 
-export async function startSignup(body: unknown, ip: string) {
+export async function signup(body: unknown, ip: string) {
   const { email: e, password: pw, ...profile } = z.object({ email, password }).merge(profileSchema).parse(body);
   await hit(`signup:ip:${ip}`, 10, 3600);
-  if (await byEmail(e)) return decoy("email", e); // never reveal that the email is registered
-  // account is created only after the emailed code is verified (no unverified squatting of someone's address)
-  return startChallenge({ purpose: "register", channel: "email", destination: e, payload: { passwordHash: await bcrypt.hash(pw, 10), profile: normProfile(profile) }, ip });
+  if (await byEmail(e)) throw new DomainError("CONFLICT", TAKEN); // never touches the existing account
+  // emailVerifiedAt stays null until real verification exists
+  const [u] = await db.insert(users).values({ email: e, passwordHash: await bcrypt.hash(pw, 10), ...normProfile(profile) })
+    .onConflictDoNothing({ target: users.email }).returning();
+  if (!u) throw new DomainError("CONFLICT", TAKEN);
+  return session(u);
 }
 
-export async function startLogin(body: unknown, ip: string) {
+export async function login(body: unknown, ip: string) {
   const { email: e, password: pw } = z.object({ email, password: z.string({ message: "Enter your password" }).min(1, "Enter your password").max(200) }).parse(body);
   await hit(`login:ip:${ip}`, 30, 900, "Too many sign-in attempts. Please try again in a few minutes.");
   await hit(`login:acct:${sha(e)}`, 10, 900, "Too many sign-in attempts. Please try again in a few minutes.");
   const u = await byEmail(e);
   const ok = await bcrypt.compare(pw, u?.passwordHash ?? DUMMY_HASH);
   if (!u || !ok) throw new DomainError("INVALID_CREDENTIALS", "Incorrect email or password.");
-  return startChallenge({ purpose: "login", channel: "email", destination: e, userId: u.id, ip });
+  return session(u);
 }
 
 export async function startMobile(body: unknown, ip: string) {
+  requireOtp();
   const { phone: p } = z.object({ phone }).parse(body);
   await hit(`mobile:ip:${ip}`, 20, 3600);
   return startChallenge({ purpose: "phone", channel: "sms", destination: p, ip }); // same path for new and existing numbers
 }
 
 export async function startForgot(body: unknown, ip: string) {
+  requireOtp();
   const { email: e } = z.object({ email }).parse(body);
   await hit(`forgot:ip:${ip}`, 10, 3600);
   const u = await byEmail(e);
@@ -54,6 +65,7 @@ export async function startForgot(body: unknown, ip: string) {
 }
 
 export async function startLink(user: User, body: unknown, ip: string) {
+  requireOtp();
   const b = z.object({ channel: z.enum(["email", "sms"]), destination: z.string().max(200) }).parse(body);
   if (b.channel === "email") {
     const e = email.parse(b.destination);
@@ -64,13 +76,13 @@ export async function startLink(user: User, body: unknown, ip: string) {
 }
 
 export async function completeChallenge(body: unknown, caller: User | null, ip: string) {
+  requireOtp();
   const b = z.object({ challengeId: z.string(), code: z.string(), newPassword: z.string().optional() }).parse(body);
   const peek = await peekChallenge(b.challengeId);
   if (peek?.purpose === "reset") password.parse(b.newPassword); // validate BEFORE the code is consumed
   if (peek && (peek.purpose === "add_email" || peek.purpose === "add_phone") && caller?.id !== peek.userId) throw new DomainError("UNAUTHORIZED", "Please sign in again to continue.");
   const ch = await verifyChallenge(b.challengeId, b.code, ip);
   const now = new Date();
-  const session = async (u: User) => ({ token: await issueToken(u.id, SESSION_TTL_MS), user: publicUser(u) });
   const userById = async () => { const [u] = await db.select().from(users).where(eq(users.id, ch.userId!)); if (!u) throw new DomainError("INVALID_CODE", "This account is no longer available."); return u; };
 
   switch (ch.purpose) {

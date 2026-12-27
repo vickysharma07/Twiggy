@@ -7,7 +7,7 @@ import { COUNTRY_CODES } from "@/lib/client";
 
 type Screen = "signin" | "mobile" | "signup" | "forgot" | "otp";
 type Flow = "login" | "register" | "phone" | "reset";
-type Chal = { id: string; dest: string; flow: Flow; channel: string; soon?: boolean; resendAt: number };
+type Chal = { id: string; dest: string; flow: Flow; channel: string; resendAt: number };
 
 async function post(path: string, body: unknown) {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -37,26 +37,18 @@ export default function Auth({ onAuthed }: { onAuthed: (token: string) => void }
 
   const go = (s: Screen) => { setScreen(s); setErr(""); setNote(""); setCode(""); };
   async function run(fn: () => Promise<void>) { setErr(""); setNote(""); setBusy(true); try { await fn(); } catch (e: any) { setErr(e.message); if (e.code === "TOO_MANY_ATTEMPTS" || e.code === "CODE_EXPIRED") setCode(""); } setBusy(false); }
-  const begin = (j: any, flow: Flow) => { setChal({ id: j.challengeId, dest: j.destination, flow, channel: j.channel, soon: !!j.otpComingSoon, resendAt: Date.now() + (j.resendAfterSec ?? 60) * 1000 }); setCode(""); setNewPw(""); setScreen("otp"); };
+  const begin = (j: any, flow: Flow) => { setChal({ id: j.challengeId, dest: j.destination, flow, channel: j.channel, resendAt: Date.now() + (j.resendAfterSec ?? 60) * 1000 }); setCode(""); setNewPw(""); setScreen("otp"); };
 
+  const finish = (j: any) => { localStorage.setItem("tw_token", j.token); onAuthed(j.token); };
   const signIn = () => run(async () => {
     if (!EMAIL_RE.test(email.trim())) throw new Error("Enter a valid email address.");
     if (!password) throw new Error("Enter your password.");
-    begin(await post("/api/auth/login", { email, password }), "login");
+    finish(await post("/api/auth/login", { email, password }));
   });
   const signUp = () => run(async () => {
     if (!EMAIL_RE.test(email.trim())) throw new Error("Enter a valid email address.");
     if (password.length < 8) throw new Error("Password must be at least 8 characters.");
-    begin(await post("/api/auth/signup", { email, password, ...pf }), "register");
-  });
-  const mobile = () => run(async () => {
-    const digits = num.replace(/\D/g, "");
-    if (digits.length < 7) throw new Error("Enter a valid mobile number.");
-    begin(await post("/api/auth/mobile/start", { phone: cc + digits }), "phone");
-  });
-  const forgot = () => run(async () => {
-    if (!EMAIL_RE.test(email.trim())) throw new Error("Enter a valid email address.");
-    begin(await post("/api/auth/forgot", { email }), "reset");
+    finish(await post("/api/auth/signup", { email, password, ...pf }));
   });
   const verify = (c = code) => run(async () => {
     if (!chal) return;
@@ -104,34 +96,28 @@ export default function Auth({ onAuthed }: { onAuthed: (token: string) => void }
           )}
           {screen === "mobile" && (
             <>
-              <label className="lbl2">Mobile number</label>
-              <div className="phone"><select value={cc} onChange={(e) => setCc(e.target.value)}>{COUNTRY_CODES.map(([c, n]) => <option key={c} value={c}>{c} {n}</option>)}</select>
-                <div className="field"><span>📱</span><input inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={num} onChange={(e) => setNum(e.target.value)} onKeyDown={(e) => e.key === "Enter" && mobile()} /></div></div>
-              <p className="sub" style={{ margin: 0 }}>We'll text you a 6-digit code. New number? We'll create your account.</p>
-              <button className="btn primary pill-btn" disabled={busy} onClick={mobile}>{busy ? "Sending…" : "Send code"}</button>
+              <p className="sub"><b>Coming Soon.</b> Please use email and password for now.</p>
             </>
           )}
           {screen === "signup" && (
             <>
-              <h2>Create your account</h2><p className="sub">We'll email you a code to confirm it's you.</p>
+              <h2>Create your account</h2><p className="sub">Sign up with your email and a password.</p>
               <div className="field"><span>✉️</span><input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
               <div className="field"><span>🔒</span><input type={show ? "text" : "password"} autoComplete="new-password" placeholder="Password (8+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
                 <button type="button" className="eye" aria-label="Toggle password" onClick={() => setShow(!show)}>{show ? "🙈" : "👁️"}</button></div>
               <ProfileFields f={pf} set={setPf} />
-              <button className="btn primary pill-btn" disabled={busy} onClick={signUp}>{busy ? "Sending code…" : "Create account"}</button>
+              <button className="btn primary pill-btn" disabled={busy} onClick={signUp}>{busy ? "Creating…" : "Create account"}</button>
             </>
           )}
           {screen === "forgot" && (
             <>
-              <h2>Reset password</h2><p className="sub">Enter your email and we'll send a code if an account exists.</p>
-              <div className="field"><span>✉️</span><input type="email" placeholder="Enter your email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && forgot()} /></div>
-              <button className="btn primary pill-btn" disabled={busy} onClick={forgot}>{busy ? "Sending…" : "Send code"}</button>
+              <h2>Reset password</h2><p className="sub"><b>Coming Soon.</b> Please use email and password for now.</p>
             </>
           )}
           {screen === "otp" && chal && (
             <>
               <h2>Verify it's you</h2>
-              {chal.soon ? <p className="sub"><b>OTP delivery is coming soon.</b> Until then, enter <b>000000</b> to continue.</p> : <p className="sub">Enter the 6-digit code we {chal.channel === "email" ? "emailed" : "texted"} to <b>{chal.dest}</b>. It expires in 5 minutes.</p>}
+              <p className="sub">Enter the 6-digit code we {chal.channel === "email" ? "emailed" : "texted"} to <b>{chal.dest}</b>. It expires in 5 minutes.</p>
               <OtpInput value={code} onChange={setCode} disabled={busy} onComplete={(c) => chal.flow !== "reset" && verify(c)} />
               {chal.flow === "reset" && <div className="field"><span>🔒</span><input type={show ? "text" : "password"} autoComplete="new-password" placeholder="New password (8+ characters)" value={newPw} onChange={(e) => setNewPw(e.target.value)} /></div>}
               <button className="btn primary pill-btn" disabled={busy || code.length !== 6} onClick={() => verify()}>{busy ? "Verifying…" : chal.flow === "reset" ? "Update password" : "Verify and continue"}</button>

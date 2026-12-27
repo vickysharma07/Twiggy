@@ -3,7 +3,7 @@ import { DomainError } from "@/domain/errors";
 
 const STATUS: Record<string, number> = {
   UNAUTHORIZED: 401, INVALID_CREDENTIALS: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409,
-  RATE_LIMITED: 429, RESEND_COOLDOWN: 429, TOO_MANY_ATTEMPTS: 429, DELIVERY_FAILED: 502,
+  RATE_LIMITED: 429, RESEND_COOLDOWN: 429, TOO_MANY_ATTEMPTS: 429, DELIVERY_FAILED: 502, COMING_SOON: 501,
 };
 
 export function toErr(e: unknown): { status: number; body: { code: string; message: string; [k: string]: unknown } } {

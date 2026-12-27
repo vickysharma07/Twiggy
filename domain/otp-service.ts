@@ -26,7 +26,6 @@ export const info = (channel: string, destination: string, challengeId: string) 
   challengeId, channel,
   destination: channel === "email" ? maskEmail(destination) : maskPhone(destination),
   expiresInSec: OTP_TTL_MS / 1000, resendAfterSec: RESEND_COOLDOWN_S,
-  otpComingSoon: devBypass(),
 });
 /** Same response shape for unknown accounts: nothing reveals whether an account exists. */
 export const decoy = (channel: "email" | "sms", destination: string) => info(channel, destination, randomUUID());

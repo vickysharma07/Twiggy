@@ -143,12 +143,12 @@ export async function viewCart(user: User) {
 }
 
 /* ---------- orders ---------- */
-const requireVerifiedEmail = (user: User) => {
-  if (!user.email || !user.emailVerifiedAt) throw new DomainError("EMAIL_VERIFICATION_REQUIRED", "Add and verify your email in Profile before placing an order. (Tell the user; do not retry.)");
+const requireEmail = (user: User) => {
+  if (!user.email) throw new DomainError("EMAIL_VERIFICATION_REQUIRED", "This account has no email. Register with email and password to place an order. (Tell the user; do not retry.)");
 };
 
 export async function previewOrder(user: User) {
-  requireVerifiedEmail(user);
+  requireEmail(user);
   const v = await viewCart(user);
   const cart = await getCart(user.id);
   if (v.empty || !v.restaurant || !cart) throw new DomainError("EMPTY_CART", "Cart is empty");
@@ -162,7 +162,7 @@ export async function previewOrder(user: User) {
 }
 
 export async function placeOrder(user: User, confirmationId: string, ackHighValue = false, ackOverBudget = false) {
-  requireVerifiedEmail(user);
+  requireEmail(user);
   if (!UUID.test(confirmationId ?? "")) throw new DomainError("INVALID_CONFIRMATION", "Invalid confirmation id. Call preview_order first.");
   const [p] = await db.select().from(t.previews).where(and(eq(t.previews.id, confirmationId), eq(t.previews.userId, user.id)));
   if (!p) throw new DomainError("INVALID_CONFIRMATION", "Unknown confirmation id. Call preview_order first.");
