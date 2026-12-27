@@ -18,7 +18,7 @@ export const profileSchema = z.object({
   lng: z.number().min(-180).max(180).nullable(),
   diet: z.enum(["veg", "nonveg", "jain", "eggetarian"], { message: "Choose a diet" }),
   allergens: z.array(z.string().max(40)).max(20),
-  budget: z.number({ message: "Budget must be a number" }).int().min(1, "Budget must be at least ₹1").max(100000),
+  budget: z.number({ message: "Budget must be a number" }).int().min(0, "Budget cannot be negative").max(100000),
 }).partial();
 
 export const normProfile = (p: z.infer<typeof profileSchema>) => ({

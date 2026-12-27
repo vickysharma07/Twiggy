@@ -94,6 +94,11 @@ export default function App() {
   }
   const qtyOf = (id: string) => cart?.lines?.find((l: any) => l.dishId === id)?.qty ?? 0;
   const clearCart = async () => { if (call) setCart(await call("/api/cart", "DELETE")); };
+  const cod = async (id: string) => {
+    try { await call!(`/api/orders/${id}/cod`, "POST"); flash("Order placed. Pay on delivery."); }
+    catch (e: any) { flash(e.message); }
+    refreshOrders();
+  };
   const pay = async (id: string) => {
     try {
       const c = await call!(`/api/orders/${id}/pay`, "POST");
@@ -156,7 +161,7 @@ export default function App() {
         </div>
       </header>
 
-      {view === "orders" && <Orders orders={orders} onCancel={cancel} onPay={pay} onBack={() => setView("home")} />}
+      {view === "orders" && <Orders orders={orders} onCancel={cancel} onPay={pay} onCod={cod} onBack={() => setView("home")} />}
       {view === "list" && list && (
         <div className="wrap"><button className="btn" onClick={() => setView("home")}>← Back</button><h2>{list.title}</h2><p className="dsub">{list.subtitle}</p><div className="cgrid">{list.cards.map(dc)}</div></div>
       )}
@@ -197,7 +202,7 @@ export default function App() {
                 <div className="askbar"><span>✨</span><input value={ask} placeholder="Try: spicy vegetarian dinner under ₹300" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => e.key === "Enter" && askGenie(ask)} /><button onClick={() => askGenie(ask || "Suggest something I'd love for dinner")}>✨ Ask Genie</button></div>
                 <div className="prefs">
                   <span className="pchip">🌿 {DIET_LABEL[user.diet]}</span>
-                  <span className="pchip">🪙 Budget {rupee(user.budget)}</span>
+                  <span className="pchip">🪙 {user.budget ? `Budget ${rupee(user.budget)}` : "No budget limit"}</span>
                   {user.allergens.map((a: string) => <span className="pchip" key={a}>🚫 {a}</span>)}
                   <button className="pchip btnish" onClick={() => setProfileOpen(true)}>⚙ Change preferences</button>
                 </div>

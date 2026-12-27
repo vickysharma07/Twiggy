@@ -1,7 +1,7 @@
 "use client";
 import { STAGES, STAGE_LABEL, TERMINAL, rupee } from "@/lib/client";
 
-export default function Orders({ orders, onCancel, onBack, onPay }: { orders: any[]; onCancel: (id: string) => void; onBack: () => void; onPay: (id: string) => void }) {
+export default function Orders({ orders, onCancel, onBack, onPay, onCod }: { orders: any[]; onCancel: (id: string) => void; onBack: () => void; onPay: (id: string) => void; onCod: (id: string) => void }) {
   const sorted = [...orders].sort((a, b) => Number(TERMINAL.includes(a.status)) - Number(TERMINAL.includes(b.status)) || +new Date(b.placedAt) - +new Date(a.placedAt));
   return (
     <div className="wrap">
@@ -20,7 +20,7 @@ export default function Orders({ orders, onCancel, onBack, onPay }: { orders: an
               <b>{rupee(o.total)}</b>
             </div>
             <div className="dsub" style={{ margin: "8px 0" }}>{o.items.map((i: any) => `${i.qty}× ${i.name}`).join(", ")}</div>
-            {o.status === "PENDING_PAYMENT" ? <button className="btn" onClick={() => onPay(o.orderId)}>Pay {rupee(o.total)} with PayGrid</button> : o.status === "CANCELLED" ? <div className="cancelled">Order cancelled</div> : (
+            {o.status === "PENDING_PAYMENT" ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button className="btn primary" onClick={() => onPay(o.orderId)}>Pay {rupee(o.total)} with PayGrid</button><button className="btn" onClick={() => onCod(o.orderId)}>Pay on delivery</button></div> : o.status === "CANCELLED" ? <div className="cancelled">Order cancelled</div> : (
               <>
                 <div className="stepper">
                   {STAGES.map((s, i) => <div key={s} className={"stg" + (i <= idx ? " done" : "") + (i === idx ? " cur" : "")}><i />{STAGE_LABEL[s]}</div>)}

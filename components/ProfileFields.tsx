@@ -21,7 +21,7 @@ export function ProfileFields({ f, set }: { f: PF; set: (f: PF) => void }) {
         {ALLERGENS.map((a) => <button type="button" key={a} className={"pill" + (f.allergens.includes(a) ? " on" : "")} onClick={() => toggle(a)}>{a}</button>)}
       </div>
       <div className="lbl">Default budget (₹)</div>
-      <input className="inp" type="number" value={f.budget} onChange={(e) => set({ ...f, budget: Number(e.target.value) })} />
+      <input className="inp" type="number" min={0} placeholder="No limit" value={f.budget || ""} onChange={(e) => set({ ...f, budget: Number(e.target.value) })} />
     </>
   );
 }

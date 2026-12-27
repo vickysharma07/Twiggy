@@ -136,7 +136,7 @@ export async function viewCart(user: User) {
     restaurant: { id: r.id, name: r.name, isOpen: r.isOpen },
     lines, total,
     etaMin: calcEta(prep, km(user, r, await centroid(r.city))),
-    overBudget: total > user.budget,
+    overBudget: user.budget > 0 && total > user.budget,
     needsHighValueAck: total > HIGH_VALUE,
     warnings,
   };
@@ -241,6 +241,23 @@ const checkout = (sessionId: string) => ({
   sessionId, key: process.env.PAYGRID_PUBLISHABLE_KEY!,
   sdkUrl: `${process.env.PAYGRID_CHECKOUT_URL ?? "http://localhost:5173"}/paygrid.js`,
 });
+
+/** Switch an unpaid order to cash on delivery. */
+export async function payOnDelivery(user: User, orderId: string) {
+  const o = await syncPayment(await findOrder(user, orderId));
+  if (o.cancelledAt || o.paymentStatus !== "PENDING") throw new DomainError("CONFLICT", "Order is not awaiting payment");
+  if (o.paymentId) {
+    // close any open online payment first, so the customer can't be charged and also pay cash
+    const p = await paygrid(`/v1/payments/${o.paymentId}`);
+    if (p.status === "CREATED") await paygrid(`/v1/payments/${o.paymentId}/cancel`, {});
+    else if (!["FAILED", "BLOCKED", "CANCELLED"].includes(p.status)) throw new DomainError("CONFLICT", `Online payment is ${p.status}; please wait`);
+  }
+  const [u] = await db.update(t.orders).set({ paymentStatus: "NONE", placedAt: new Date() })
+    .where(and(eq(t.orders.id, o.id), eq(t.orders.paymentStatus, "PENDING"))).returning();
+  if (!u) throw new DomainError("CONFLICT", "Order is not awaiting payment");
+  await notifyOrderPlaced(user, u);
+  return orderView(u);
+}
 
 /** Webhook entry point. */
 export async function syncByPaymentId(paymentId: string) {

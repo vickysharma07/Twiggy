@@ -39,12 +39,12 @@ export async function homeFeed(user: User) {
   const card = (d: Dish) => dishCard(user, d, byId.get(d.restaurantId)!, c);
 
   const quickPicks = distinctByRestaurant(
-    safe.filter((d) => d.price <= user.budget)
+    safe.filter((d) => !user.budget || d.price <= user.budget)
       .map((d) => ({ d, s: d.rating * 2 + byId.get(d.restaurantId)!.rating + (bought.has(d.id) ? 3 : 0) + (likedCuisine.has(d.cuisine) ? 1 : 0) }))
       .sort((a, b) => b.s - a.s).map((x) => card(x.d)), 8);
 
   const popularNearby = [...open].sort((a, b) => b.rating - a.rating).slice(0, 12).flatMap((r) => {
-    const best = safe.filter((d) => d.restaurantId === r.id).sort((a, b) => Number(b.price <= user.budget) - Number(a.price <= user.budget) || b.rating - a.rating)[0];
+    const best = safe.filter((d) => d.restaurantId === r.id).sort((a, b) => Number((!user.budget || b.price <= user.budget)) - Number((!user.budget || a.price <= user.budget)) || b.rating - a.rating)[0];
     return best ? [card(best)] : [];
   }).slice(0, 8);
 

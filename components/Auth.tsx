@@ -7,7 +7,7 @@ import { COUNTRY_CODES } from "@/lib/client";
 
 type Screen = "signin" | "mobile" | "signup" | "forgot" | "otp";
 type Flow = "login" | "register" | "phone" | "reset";
-type Chal = { id: string; dest: string; flow: Flow; channel: string; resendAt: number };
+type Chal = { id: string; dest: string; flow: Flow; channel: string; soon?: boolean; resendAt: number };
 
 async function post(path: string, body: unknown) {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -37,7 +37,7 @@ export default function Auth({ onAuthed }: { onAuthed: (token: string) => void }
 
   const go = (s: Screen) => { setScreen(s); setErr(""); setNote(""); setCode(""); };
   async function run(fn: () => Promise<void>) { setErr(""); setNote(""); setBusy(true); try { await fn(); } catch (e: any) { setErr(e.message); if (e.code === "TOO_MANY_ATTEMPTS" || e.code === "CODE_EXPIRED") setCode(""); } setBusy(false); }
-  const begin = (j: any, flow: Flow) => { setChal({ id: j.challengeId, dest: j.destination, flow, channel: j.channel, resendAt: Date.now() + (j.resendAfterSec ?? 60) * 1000 }); setCode(""); setNewPw(""); setScreen("otp"); };
+  const begin = (j: any, flow: Flow) => { setChal({ id: j.challengeId, dest: j.destination, flow, channel: j.channel, soon: !!j.otpComingSoon, resendAt: Date.now() + (j.resendAfterSec ?? 60) * 1000 }); setCode(""); setNewPw(""); setScreen("otp"); };
 
   const signIn = () => run(async () => {
     if (!EMAIL_RE.test(email.trim())) throw new Error("Enter a valid email address.");
@@ -131,7 +131,7 @@ export default function Auth({ onAuthed }: { onAuthed: (token: string) => void }
           {screen === "otp" && chal && (
             <>
               <h2>Verify it's you</h2>
-              <p className="sub">Enter the 6-digit code we {chal.channel === "email" ? "emailed" : "texted"} to <b>{chal.dest}</b>. It expires in 5 minutes.</p>
+              {chal.soon ? <p className="sub"><b>OTP delivery is coming soon.</b> Until then, enter <b>000000</b> to continue.</p> : <p className="sub">Enter the 6-digit code we {chal.channel === "email" ? "emailed" : "texted"} to <b>{chal.dest}</b>. It expires in 5 minutes.</p>}
               <OtpInput value={code} onChange={setCode} disabled={busy} onComplete={(c) => chal.flow !== "reset" && verify(c)} />
               {chal.flow === "reset" && <div className="field"><span>🔒</span><input type={show ? "text" : "password"} autoComplete="new-password" placeholder="New password (8+ characters)" value={newPw} onChange={(e) => setNewPw(e.target.value)} /></div>}
               <button className="btn primary pill-btn" disabled={busy || code.length !== 6} onClick={() => verify()}>{busy ? "Verifying…" : chal.flow === "reset" ? "Update password" : "Verify and continue"}</button>
